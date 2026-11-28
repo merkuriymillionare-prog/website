@@ -1,0 +1,526 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { BUILDS as BUNDLED_BUILDS, prepareBuilds, type Build, type RawBuild } from './builds-data'
+import { REVIEWS as BUNDLED_REVIEWS, type Review } from './reviews-data'
+import { PORTFOLIO } from './portfolio-data'
+import { INSTALL_STEPS, INSTALL_VIDEO, youtubeId } from './install-data'
+import Lightbox from './lightbox'
+import './site.css'
+
+const TG = 'https://t.me/nelacostework?direct'
+const DISCORD = 'https://discord.gg/t7fwKMdcu8'
+const EMAIL = 'mailto:nelacostework@gmail.com'
+const VK = 'https://vk.ru/nelacostework'
+
+type View = 'home' | 'builds' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews'
+const NAV: [View, string][] = [
+  ['home', 'Главная'],
+  ['builds', 'Сборки'],
+  ['hud', 'HUDLoader'],
+  ['prices', 'Цены'],
+  ['install', 'Установка'],
+  ['portfolio', 'Портфолио'],
+  ['reviews', 'Отзывы'],
+]
+const STEPS_BUY: { h: string; p: string; to?: View; builder?: boolean }[] = [
+  { h: 'Сборка на заказ', p: 'Собери свою сборку в конструкторе на весь экран — цвет, худ, радар, лого, графика.', builder: true },
+  { h: 'Готовая сборка', p: 'Выбираешь в каталоге, оплачиваешь — получаешь ссылку и всё для установки.', to: 'builds' as View },
+  { h: 'RADMIR-HUDLoader', p: 'Разовая оплата 1200 ₽: лоадер, приватные PNG/PSD, обучение с нуля.', to: 'hud' as View },
+  { h: 'Приват-канал', p: 'Доступ ко всем платным сборкам сразу и новые HUD’ы по мере выхода.' },
+]
+const PRICES = [
+  { name: "Сборка SAMP HUD's", note: 'готовый конфиг', val: '300–450 ₽' },
+  { name: 'HUD на заказ', note: 'один HUD под задачу', val: '150 ₽' },
+  { name: 'Фикс PNG', note: 'починка после обновления', val: '100 ₽' },
+  { name: 'RADMIR-HUDLoader', note: 'разовая оплата · без подписки', val: '1 200 ₽', hot: true },
+  { name: 'Приват-канал', note: 'все платные сборки сразу', val: 'по запросу' },
+]
+const WHY = [
+  { h: 'Без лимитов', p: 'Делай сколько угодно HUD’ов — хоть под разные сервера.' },
+  { h: 'Свои исходники', p: 'Отдаю приватные PNG и PSD — редактируешь как хочешь.' },
+  { h: 'На связи', p: 'В Telegram отвечаю в течение часа, помогу с установкой.' },
+  { h: 'Обучение с нуля', p: 'Покажу весь процесс от установки до готового HUD’а.' },
+  { h: 'Слежу за обновлениями', p: 'Если после патча лоадер ломается — чиню и выкладываю фикс.' },
+  { h: 'Честная цена', p: '1200 ₽ один раз — без подписок и доплат.' },
+]
+
+export default function Page() {
+  const [view, setView] = useState<View>('home')
+  const [menu, setMenu] = useState(false)
+  const [builderOpen, setBuilderOpen] = useState(false)
+  const builderRef = useRef<HTMLDivElement>(null)
+  const [builds, setBuilds] = useState<Build[]>(BUNDLED_BUILDS)
+  const [reviews, setReviews] = useState<Review[]>(BUNDLED_REVIEWS)
+  const [filter, setFilter] = useState<'all' | 'free' | 'paid' | 'fav'>('all')
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<'default' | 'popular' | 'cheap' | 'name'>('default')
+  const [favs, setFavs] = useState<string[]>([])
+  const [favsLoaded, setFavsLoaded] = useState(false)
+  const [active, setActive] = useState<string | null>(null)
+  const [zoom, setZoom] = useState<{ items: { id: string; src: string; title: string }[]; id: string } | null>(null)
+  const [videoOn, setVideoOn] = useState(false)
+  const [toast, setToast] = useState('')
+  const [showTop, setShowTop] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+
+  // свежие сборки и отзывы из админки
+  useEffect(() => {
+    fetch('/api/builds').then((r) => (r.ok ? r.json() : null)).then((d) => Array.isArray(d) && setBuilds(prepareBuilds(d as RawBuild[]))).catch(() => {})
+    fetch('/api/reviews').then((r) => (r.ok ? r.json() : null)).then((d) => Array.isArray(d) && setReviews(d as Review[])).catch(() => {})
+  }, [])
+
+  // избранное хранится в браузере
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('nw-favs')
+      if (raw) {
+        const a = JSON.parse(raw)
+        if (Array.isArray(a)) setFavs(a.filter((x) => typeof x === 'string'))
+      }
+    } catch {}
+    setFavsLoaded(true)
+  }, [])
+  useEffect(() => {
+    if (!favsLoaded) return
+    try { localStorage.setItem('nw-favs', JSON.stringify(favs)) } catch {}
+  }, [favs, favsLoaded])
+
+  // вкладка запоминается в адресе (#builds)
+  useEffect(() => {
+    const h = window.location.hash.replace('#', '') as View
+    if (NAV.some(([k]) => k === h)) setView(h)
+  }, [])
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    setMenu(false)
+    try { history.replaceState(null, '', view === 'home' ? window.location.pathname : `#${view}`) } catch {}
+  }, [view])
+  useEffect(() => {
+    const on = () => {
+      setShowTop(window.scrollY > 700)
+      setScrolled(window.scrollY > 24)
+    }
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(''), 2200)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  // конструктор сборки: окно поверх страницы (браузер в fullscreen не переводим), блокировка прокрутки, выход по сообщению из iframe
+  useEffect(() => {
+    if (!builderOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onMsg = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data && e.data.type === 'builder-close') setBuilderOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setBuilderOpen(false)
+    window.addEventListener('message', onMsg)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prev
+      window.removeEventListener('message', onMsg)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [builderOpen])
+
+  const activeBuild = builds.find((b) => b.id === active) ?? null
+  useEffect(() => {
+    if (!activeBuild) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => {
+      if (zoom) return
+      if (e.key === 'Escape') setActive(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prev
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [activeBuild, zoom])
+
+  const toggleFav = (id: string) => {
+    setFavs((f) => {
+      const has = f.includes(id)
+      setToast(has ? 'Убрано из избранного' : 'Добавлено в избранное')
+      return has ? f.filter((x) => x !== id) : [...f, id]
+    })
+  }
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    let a = builds.filter((b) => {
+      if (filter === 'free' && b.price) return false
+      if (filter === 'paid' && !b.price) return false
+      if (filter === 'fav' && !favs.includes(b.id)) return false
+      if (!q) return true
+      return (b.title + ' ' + b.name + ' ' + b.tags.join(' ')).toLowerCase().includes(q)
+    })
+    if (sort === 'popular') a = [...a].sort((x, y) => y.downloads - x.downloads)
+    if (sort === 'cheap') a = [...a].sort((x, y) => (x.price ?? 0) - (y.price ?? 0))
+    if (sort === 'name') a = [...a].sort((x, y) => x.title.localeCompare(y.title))
+    return a
+  }, [builds, filter, query, sort, favs])
+
+  const go = (v: View) => setView(v)
+  const bgImg = (b: Build) => (b.screenshot ? { backgroundImage: `url(${b.screenshot})` } : { background: b.sky })
+  const shots = builds.filter((b) => b.screenshot).map((b) => ({ id: b.id, src: b.screenshot as string, title: b.title }))
+  const idx = activeBuild ? shown.findIndex((b) => b.id === activeBuild.id) : -1
+  const step = (d: number) => {
+    if (!shown.length) return
+    const i = idx < 0 ? 0 : (idx + d + shown.length) % shown.length
+    setActive(shown[i].id)
+  }
+  const ytId = youtubeId(INSTALL_VIDEO)
+
+  const buildCard = (b: Build) => (
+    <article className="u-build" key={b.id}>
+      <div style={{ position: 'relative' }}>
+        <button className="img" style={bgImg(b)} onClick={() => setActive(b.id)} aria-label={`Открыть ${b.title}`}>
+          <span className={`u-price${b.price ? ' paid' : ''}`}>{b.price ? `${b.price} ₽` : 'Бесплатно'}</span>
+        </button>
+        <button className={`u-heart${favs.includes(b.id) ? ' on' : ''}`} onClick={() => toggleFav(b.id)} aria-label="В избранное">
+          {favs.includes(b.id) ? '♥' : '♡'}
+        </button>
+      </div>
+      <div className="body">
+        <h3>{b.title}</h3>
+        <div className="u-tags">{b.tags.slice(0, 2).map((t) => <span key={t}>{t}</span>)}</div>
+        <div className="foot">
+          <span>↓ {b.downloads}</span>
+          <button className="u-btn small" onClick={() => setActive(b.id)}>Подробнее</button>
+        </div>
+      </div>
+    </article>
+  )
+
+  return (
+    <div className="u-root">
+      {view !== 'home' && <div className="u-bg" key={view} />}
+
+      <header className={`u-head${scrolled || menu ? ' scrolled' : ''}`}>
+        <div className="u-head-in">
+          <button className="u-logo" onClick={() => go('home')}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/avatar.jpg" alt="" />
+            NELACOSTE <b>WORK</b>
+          </button>
+          <nav className={`u-nav${menu ? ' open' : ''}`}>
+            {NAV.map(([k, label]) => (
+              <button key={k} className={view === k ? 'on' : ''} onClick={() => go(k)}>
+                {label}
+              </button>
+            ))}
+            <a className="u-btn small" style={{ marginLeft: 8 }} href={TG} target="_blank" rel="noopener noreferrer">
+              Написать
+            </a>
+          </nav>
+          <button className="u-burger" onClick={() => setMenu((m) => !m)} aria-label="Меню">
+            {menu ? '×' : '☰'}
+          </button>
+        </div>
+      </header>
+
+      <main className="u-main">
+        {/* ГЛАВНАЯ */}
+        {view === 'home' && (
+          <>
+            <section className="u-hero brand">
+              <div className="u-hero-art" />
+              <div className="u-wrap u-hero-text">
+                <small>RADMIR RP / HASSLE RP</small>
+                <h1>Сборки и HUD’ы для CRMP</h1>
+                <p>Готовые сборки — скачал и играешь. Или собираю под тебя: твой цвет, радар, логотип и графика. RADMIR-HUDLoader снимает лимиты на HUD’ы.</p>
+                <div className="u-cta">
+                  <button className="u-btn big" onClick={() => setBuilderOpen(true)}>Заказать сборку</button>
+                  <button className="u-btn big line" onClick={() => go('builds')}>Смотреть каталог</button>
+                </div>
+              </div>
+            </section>
+            <div className="u-wrap">
+              <div className="u-tiles">
+                {([
+                  { h: 'Сборка на заказ', p: 'Анкета по шагам: цвет, худ, радар, лого, графика.', img: '/screenshots/nelacoste-the-coolest-modification.webp', builder: true },
+                  { h: 'Готовые сборки', p: `${builds.length} сборок: бесплатные и платные.`, img: '/screenshots/invicta-own-crmp.webp', to: 'builds' as View },
+                  { h: 'RADMIR-HUDLoader', p: 'Безлимитные HUD’ы, приватные PNG и PSD, обучение.', img: '/screenshots/hatoyama-let-s-take-out-all-the-opps.webp', to: 'hud' as View },
+                ] as { h: string; p: string; img: string; to?: View; builder?: boolean }[]).map((t) => (
+                  <button key={t.h} className="u-tile" style={{ backgroundImage: `url(${t.img})` }} onClick={() => (t.builder ? setBuilderOpen(true) : go(t.to as View))}>
+                    <h3>{t.h}</h3>
+                    <p>{t.p}</p>
+                    <span className="go">Открыть →</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="u-panel">
+                <h2>Как заказать</h2>
+                <p className="u-lead">Четыре способа, пиши в Telegram или VK — отвечаю обычно в течение часа.</p>
+                <div className="u-grid4">
+                  {STEPS_BUY.map((s, i) => (
+                    <div className="u-card" key={s.h}>
+                      <div className="n">{i + 1}</div>
+                      <h4>{s.h}</h4>
+                      <p>{s.p}</p>
+                      {s.builder ? <a className="more" href="#" onClick={(e) => { e.preventDefault(); setBuilderOpen(true) }}>Открыть конструктор →</a> : s.to ? <a className="more" href={`#${s.to}`} onClick={(e) => { e.preventDefault(); go(s.to!) }}>Открыть →</a> : <a className="more" href={TG} target="_blank" rel="noopener noreferrer">Написать →</a>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="u-panel">
+                <div className="u-stats">
+                  <div className="u-stat"><b>100+</b><span>HUD’ов создано клиентами</span></div>
+                  <div className="u-stat"><b>&lt; 1 дня</b><span>средний ответ в Telegram</span></div>
+                  <div className="u-stat"><b>24/7</b><span>поддержка на связи</span></div>
+                </div>
+              </div>
+
+              <div className="u-bigcta">
+                <h2>Собери сборку под себя</h2>
+                <p>Цвет, худ, радар, логотип, графика и допы — ответь на вопросы по шагам и получи готовую заявку.</p>
+                <button className="u-btn big" onClick={() => setBuilderOpen(true)}>Собрать свою сборку</button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* СБОРКИ */}
+        {view === 'builds' && (
+          <div className="u-wrap u-page">
+            <h1 className="u-page-title">Сборки</h1>
+            <p className="u-page-sub">Готовые сборки на базе RADMIR-HUDLoader. Нажми на скриншот, чтобы увидеть описание и ссылку на скачивание.</p>
+            <div className="u-filters">
+              {([['all', 'Все'], ['free', 'Бесплатные'], ['paid', 'Платные'], ['fav', `♥ Избранное${favs.length ? ` (${favs.length})` : ''}`]] as const).map(([k, l]) => (
+                <button key={k} className={`u-chip${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{l}</button>
+              ))}
+              <input className="u-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск сборки…" />
+              <select className="u-input" style={{ flex: '0 0 auto', minWidth: 190 }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+                <option value="default">Как в каталоге</option>
+                <option value="popular">Сначала популярные</option>
+                <option value="cheap">Сначала дешёвые</option>
+                <option value="name">По названию</option>
+              </select>
+            </div>
+            <div className="u-builds">
+              {shown.length ? shown.map(buildCard) : <div className="u-empty">{filter === 'fav' ? 'В избранном пока пусто — нажми ♡ на карточке сборки.' : 'Ничего не нашлось.'}</div>}
+            </div>
+          </div>
+        )}
+
+        {/* HUDLOADER */}
+        {view === 'hud' && (
+          <div className="u-wrap u-page">
+            <h1 className="u-page-title">RADMIR-HUDLoader</h1>
+            <p className="u-page-sub">Создавай HUD’ы без ограничений — свой радар, свой интерфейс, свой стиль. Лоадер снимает лимит на количество HUD’ов и открывает полную кастомизацию.</p>
+            <div className="u-two" style={{ marginBottom: 28 }}>
+              <div className="u-panel" style={{ margin: 0 }}>
+                <h2 style={{ fontSize: 24 }}>С лоадером и без</h2>
+                <div className="u-compare" style={{ marginTop: 18 }}>
+                  <div className="u-card">
+                    <h4>Без лоадера</h4>
+                    <ul>
+                      <li>Один HUD «как у всех», без своих правок</li>
+                      <li>Радар и интерфейс — фиксированные</li>
+                      <li>Разбираешься в редакторе сам</li>
+                    </ul>
+                  </div>
+                  <div className="u-card yes">
+                    <h4>С HUDLoader</h4>
+                    <ul>
+                      <li>Сколько угодно HUD’ов без лимита</li>
+                      <li>Радар, иконки, шрифты — под твой стиль</li>
+                      <li>Обучение с нуля и поддержка 24/7</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+              <div className="u-buy">
+                <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Полный доступ</div>
+                <div className="big">1200 ₽</div>
+                <p>Разовая оплата, без подписки. Ответ в Telegram обычно в течение часа, доступ выдаётся после оплаты.</p>
+                <div className="u-cta">
+                  <a className="u-btn ghost" href={TG} target="_blank" rel="noopener noreferrer">Купить</a>
+                  <a className="u-btn line" href={TG} target="_blank" rel="noopener noreferrer">Задать вопрос</a>
+                </div>
+              </div>
+            </div>
+            <div className="u-panel">
+              <h2>Что входит</h2>
+              <div className="u-grid3" style={{ marginTop: 18 }}>
+                {[
+                  ['Безлимитное создание', 'Сколько угодно уникальных HUD’ов, без ограничений по проектам.'],
+                  ['Полная кастомизация', 'Радар, HUD и любые элементы интерфейса под свой стиль.'],
+                  ['Удобная разработка', 'Быстрое редактирование, не нужно быть дизайнером.'],
+                  ['Приватные PNG', 'Файлы, которых нет в открытом доступе.'],
+                  ['PSD-исходники', 'Редактируешь как хочешь, без привязки ко мне.'],
+                  ['Обучение и поддержка', 'Полное обучение и поддержка на связи 24/7.'],
+                ].map(([h, p]) => (
+                  <div className="u-card" key={h}><h4>{h}</h4><p>{p}</p></div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ЦЕНЫ */}
+        {view === 'prices' && (
+          <div className="u-wrap u-page">
+            <h1 className="u-page-title">Цены</h1>
+            <p className="u-page-sub">Принимаем оплату в рублях или звёздах.</p>
+            <div className="u-panel">
+              <table className="u-table">
+                <tbody>
+                  {PRICES.map((p) => (
+                    <tr key={p.name} className={p.hot ? 'hot' : ''}>
+                      <td>{p.name}<small>{p.note}</small></td>
+                      <td>{p.val}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="u-cta" style={{ marginTop: 24 }}>
+                <button className="u-btn" onClick={() => setBuilderOpen(true)}>Рассчитать сборку</button>
+                <a className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} href={TG} target="_blank" rel="noopener noreferrer">Написать в Telegram</a>
+              </div>
+            </div>
+            <div className="u-panel">
+              <h2>Почему выбирают нас</h2>
+              <div className="u-grid3" style={{ marginTop: 18 }}>
+                {WHY.map((w, i) => (
+                  <div className="u-card" key={w.h}><div className="n">{i + 1}</div><h4>{w.h}</h4><p>{w.p}</p></div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* УСТАНОВКА */}
+        {view === 'install' && (
+          <div className="u-wrap u-page">
+            <h1 className="u-page-title">Установка</h1>
+            <p className="u-page-sub">Несколько шагов — и сборка в игре.</p>
+            <div className="u-two" style={{ alignItems: 'start' }}>
+              <div className="u-panel" style={{ margin: 0 }}>
+                <ol className="u-steps">
+                  {INSTALL_STEPS.map((s) => (
+                    <li key={s.title}><b>{s.title}</b><span>{s.text}</span></li>
+                  ))}
+                </ol>
+              </div>
+              <div>
+                {ytId ? (
+                  videoOn ? (
+                    <div className="u-video"><iframe src={`https://www.youtube.com/embed/${ytId}?autoplay=1`} allow="autoplay; encrypted-media" allowFullScreen title="Видео-установка" /></div>
+                  ) : (
+                    <button className="u-video" style={{ backgroundImage: `url(https://i.ytimg.com/vi/${ytId}/hqdefault.jpg)` }} onClick={() => setVideoOn(true)}>
+                      <span style={{ fontSize: 56 }}>▶</span>
+                    </button>
+                  )
+                ) : (
+                  <div className="u-video"><div><div style={{ fontSize: 44 }}>▶</div><b>Видео-туториал скоро</b><p style={{ opacity: 0.8, fontSize: 14 }}>Пока смотри шаги слева. Что-то непонятно — напиши, подскажу.</p></div></div>
+                )}
+                <a className="u-btn" style={{ marginTop: 16 }} href={TG} target="_blank" rel="noopener noreferrer">Написать в Telegram</a>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ПОРТФОЛИО */}
+        {view === 'portfolio' && (
+          <div className="u-wrap u-page">
+            <h1 className="u-page-title">Портфолио</h1>
+            <p className="u-page-sub">Скриншоты наших сборок и HUD’ов — то, что стоит в игре у клиентов.</p>
+            <div className="u-gallery">
+              {PORTFOLIO.filter((p) => p.src).map((p, i) => (
+                <button key={`${p.src}-${i}`} onClick={() => setZoom({ items: PORTFOLIO.filter((x) => x.src).map((x, j) => ({ id: String(j), src: x.src as string, title: x.caption })), id: String(i) })}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.src} alt={p.caption} loading="lazy" />
+                  <span>{p.caption}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ОТЗЫВЫ */}
+        {view === 'reviews' && (
+          <div className="u-wrap u-page">
+            <h1 className="u-page-title">Отзывы</h1>
+            <p className="u-page-sub">Что говорят те, кто пользуется HUDLoader и ставил наши сборки.</p>
+            <div className="u-reviews">
+              {reviews.map((r, i) => (
+                <div className="u-review" key={`${r.name}-${i}`}>
+                  <div className="stars">{'★'.repeat(Math.max(0, Math.min(5, r.stars)))}{'☆'.repeat(5 - Math.max(0, Math.min(5, r.stars)))}</div>
+                  <p>{r.text}</p>
+                  <div className="u-who">
+                    <div className="u-ava" style={r.avatar ? { backgroundImage: `url(${r.avatar})` } : undefined}>{r.avatar ? '' : r.name.charAt(0).toUpperCase()}</div>
+                    <div><b>{r.name}</b><small>{r.role}</small></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+
+      <footer className="u-foot">
+        <div className="u-wrap u-foot-in">
+          <div>
+            <h4>NELACOSTE WORK</h4>
+            <p>© NELACOSTE WORK — создание игровых сборок RADMIR RP / HASSLE RP. NELACOSTE WORK не связана с RADMIR, коммерческая деятельность компании соответствует политике RADMIR RP.</p>
+          </div>
+          <div className="u-foot-links">
+            <a href={TG} target="_blank" rel="noopener noreferrer">Telegram</a>
+            <a href={VK} target="_blank" rel="noopener noreferrer">VK</a>
+            <a href={DISCORD} target="_blank" rel="noopener noreferrer">Discord</a>
+            <a href={EMAIL}>Почта</a>
+          </div>
+        </div>
+      </footer>
+
+      {/* окно сборки */}
+      {activeBuild && (
+        <div className="u-modal" onClick={(e) => e.target === e.currentTarget && setActive(null)}>
+          <div className="u-modal-box" role="dialog" aria-label={activeBuild.title}>
+            <button className="u-modal-x" onClick={() => setActive(null)} aria-label="Закрыть">×</button>
+            <button className="u-modal-img" style={bgImg(activeBuild)} onClick={() => activeBuild.screenshot && setZoom({ items: shots, id: activeBuild.id })} aria-label="Увеличить" />
+            <div className="u-modal-info">
+              <div className="u-tags">
+                <span>{activeBuild.price ? `${activeBuild.price} ₽` : 'Бесплатно'}</span>
+                {activeBuild.tags.map((t) => <span key={t}>{t}</span>)}
+              </div>
+              <h3>{activeBuild.title}</h3>
+              <p style={{ color: 'var(--ink-2)', fontSize: 14 }}>{activeBuild.desc}</p>
+              <ul>{activeBuild.details.map((d) => <li key={d}>{d}</li>)}</ul>
+              <div className="u-modal-btns">
+                <a className="u-btn" href={activeBuild.download || TG} target="_blank" rel="noopener noreferrer">{activeBuild.price ? 'Купить' : 'Скачать'}</a>
+                {activeBuild.review && <a className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} href={activeBuild.review} target="_blank" rel="noopener noreferrer">Обзор</a>}
+                <button className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} onClick={() => toggleFav(activeBuild.id)}>{favs.includes(activeBuild.id) ? '♥ В избранном' : '♡ В избранное'}</button>
+              </div>
+              <div className="u-modal-nav">
+                <button className="u-btn small ghost" style={{ border: '1.5px solid var(--line)' }} onClick={() => step(-1)}>‹ Пред.</button>
+                <button className="u-btn small ghost" style={{ border: '1.5px solid var(--line)' }} onClick={() => step(1)}>След. ›</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {builderOpen && (
+        <div className="u-builder" ref={builderRef}>
+          <iframe src="/builder/index.html" title="Конструктор сборки" onLoad={(e) => e.currentTarget.focus()} />
+        </div>
+      )}
+
+      {zoom && <Lightbox items={zoom.items} currentId={zoom.id} onSelect={(id) => setZoom({ ...zoom, id })} onClose={() => setZoom(null)} />}
+      {toast && <div className="u-toast">{toast}</div>}
+      {showTop && <button className="u-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Наверх">↑</button>}
+    </div>
+  )
+}

@@ -1,0 +1,347 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import {
+  COLOR_PALETTE,
+  CUSTOM_BASE_PRICE,
+  CUSTOM_EXTRA_PRICE,
+  CUSTOM_TG,
+  CUSTOM_VK,
+  EXTRAS,
+  GRAPHICS,
+  RADARS,
+} from './custom-data'
+
+type Order = {
+  contact: string
+  color: string
+  hudFrame: number | null
+  radar: string
+  logo: number | null
+  fist: string
+  guns: string
+  graphics: string
+  graphicsOwn: string
+  crosshair: string
+  wishes: string
+  extras: Record<string, boolean>
+  extraField: Record<string, string>
+}
+
+const EMPTY: Order = {
+  contact: '', color: '', hudFrame: null, radar: '', logo: null, fist: '', guns: '',
+  graphics: '', graphicsOwn: '', crosshair: '', wishes: '', extras: {}, extraField: {},
+}
+
+const STEPS = ['Контакты', 'Цвет', 'Обводка худа', 'Радар', 'Логотип', 'Кулак и пушки', 'Графика', 'Прицел', 'Допы', 'Готово']
+
+// 12 вариантов обводки: радиус, толщина, штрих, двойная рамка
+const FRAMES = [
+  { r: 2, w: 2 }, { r: 10, w: 2 }, { r: 20, w: 2 }, { r: 2, w: 5 }, { r: 12, w: 5 }, { r: 22, w: 5 },
+  { r: 4, w: 2, dash: '8 5' }, { r: 14, w: 3, dash: '10 6' }, { r: 4, w: 2, dbl: true }, { r: 14, w: 2, dbl: true },
+  { r: 0, w: 4, dash: '2 6' }, { r: 24, w: 3, dbl: true },
+]
+// 12 вариантов лого: шрифт и начертание
+const LOGOS = [
+  { fw: 400, ls: 1 }, { fw: 800, ls: 1 }, { fw: 900, ls: 4 }, { fw: 400, ls: 6 }, { fw: 800, it: true, ls: 1 }, { fw: 900, it: true, ls: 3 },
+  { fw: 700, ls: 0, outline: true }, { fw: 900, ls: 2, outline: true }, { fw: 300, ls: 8 }, { fw: 700, ls: 0, serif: true },
+  { fw: 900, ls: 0, serif: true, it: true }, { fw: 600, ls: 3, mono: true },
+]
+
+const HEX = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i
+function resolveColor(v: string): string | null {
+  const s = v.trim()
+  const n = Number(s)
+  if (/^\d+$/.test(s) && n >= 1 && n <= COLOR_PALETTE.length) return COLOR_PALETTE[n - 1]
+  if (HEX.test(s)) return s.startsWith('#') ? s : `#${s}`
+  return null
+}
+
+function FramePreview({ i, c }: { i: number; c: string }) {
+  const f = FRAMES[i]
+  return (
+    <svg viewBox="0 0 160 100" aria-hidden="true">
+      <rect x="14" y="14" width="132" height="72" rx={f.r} fill="rgba(255,255,255,.06)" stroke={c} strokeWidth={f.w} strokeDasharray={f.dash} />
+      {f.dbl && <rect x="22" y="22" width="116" height="56" rx={Math.max(0, f.r - 4)} fill="none" stroke={c} strokeWidth="1.5" />}
+      <rect x="34" y="40" width="60" height="6" rx="3" fill={c} opacity=".85" />
+      <rect x="34" y="54" width="40" height="6" rx="3" fill="#fff" opacity=".35" />
+    </svg>
+  )
+}
+function LogoPreview({ i, c }: { i: number; c: string }) {
+  const l = LOGOS[i] as { fw: number; ls: number; it?: boolean; outline?: boolean; serif?: boolean; mono?: boolean }
+  return (
+    <svg viewBox="0 0 160 100" aria-hidden="true">
+      <text
+        x="80" y="58" textAnchor="middle" fontSize="26" fontWeight={l.fw} letterSpacing={l.ls} fontStyle={l.it ? 'italic' : 'normal'}
+        fontFamily={l.serif ? 'Georgia, serif' : l.mono ? 'monospace' : 'Arial, sans-serif'}
+        fill={l.outline ? 'none' : c} stroke={l.outline ? c : 'none'} strokeWidth={l.outline ? 1.4 : 0}
+      >
+        RADMIR
+      </text>
+    </svg>
+  )
+}
+function RadarPreview({ shape, c }: { shape: string; c: string }) {
+  return (
+    <svg viewBox="0 0 160 100" aria-hidden="true">
+      {shape === 'Овал' ? (
+        <ellipse cx="80" cy="50" rx="42" ry="34" fill="rgba(255,255,255,.07)" stroke={c} strokeWidth="3" />
+      ) : (
+        <rect x="36" y="18" width="88" height="64" rx="4" fill="rgba(255,255,255,.07)" stroke={c} strokeWidth="3" />
+      )}
+      <circle cx="80" cy="50" r="3.5" fill={c} />
+    </svg>
+  )
+}
+
+export default function CustomOrder({ onClose }: { onClose?: () => void }) {
+  const [step, setStep] = useState(0)
+  const [o, setO] = useState<Order>(EMPTY)
+  const [copied, setCopied] = useState(false)
+  const [tried, setTried] = useState(false)
+  const set = <K extends keyof Order>(k: K, v: Order[K]) => setO((p) => ({ ...p, [k]: v }))
+
+  const picked = EXTRAS.filter((e) => o.extras[e.id])
+  const total = CUSTOM_BASE_PRICE + picked.length * CUSTOM_EXTRA_PRICE
+  const colorHex = resolveColor(o.color)
+  const pc = colorHex ?? '#c1272d'
+
+  const error =
+    step === 0 && o.contact.trim().length < 3
+      ? 'Укажи ссылку или ник в VK / Telegram'
+      : step === 1 && !colorHex
+        ? 'Выбери цвет из палитры или впиши HEX, например #ff3355'
+        : ''
+
+  const summary = useMemo(() => {
+    const L = ['Заказ сборки — NELACOSTE WORK', '']
+    L.push(`Контакт: ${o.contact || '—'}`)
+    L.push(`Цвет: ${colorHex ?? (o.color || '—')}`)
+    L.push(`Обводка худа: ${o.hudFrame ?? '—'}`)
+    L.push(`Радар: ${o.radar || 'не выбран'}`)
+    L.push(`Лого сервера: ${o.logo ?? '—'}`)
+    L.push(`Фото для кулака: ${o.fist || '—'}`)
+    L.push(`Пушки (ссылка): ${o.guns || '—'}`)
+    L.push(`Графика: ${o.graphics || '—'}${o.graphicsOwn ? ` / своя: ${o.graphicsOwn}` : ''}`)
+    L.push(`Прицел: ${o.crosshair || '—'}`)
+    L.push(`Пожелания: ${o.wishes || '—'}`)
+    L.push(`Допы: ${picked.length ? picked.map((e) => e.title + (o.extraField[e.id] ? ` (${o.extraField[e.id]})` : '')).join('; ') : 'нет'}`)
+    L.push('', `Итого: ${total} ₽`)
+    return L.join('\n')
+  }, [o, colorHex, picked, total])
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(summary)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  const last = STEPS.length - 1
+  const next = () => {
+    if (error) return setTried(true)
+    setTried(false)
+    setStep((s) => Math.min(last, s + 1))
+  }
+
+  return (
+    <div className="co-card" role="dialog" aria-label="Сборка на заказ" onClick={(e) => e.stopPropagation()}>
+      {onClose && (
+        <button type="button" className="u-modal-x" onClick={onClose} aria-label="Закрыть">×</button>
+      )}
+      <div>
+        <div className="co-top">
+          <span>
+            Шаг {step + 1}/{STEPS.length} · {STEPS[step]}
+          </span>
+          <b>
+            {total} ₽
+          </b>
+        </div>
+        <div className="co-bar">
+          <i style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+        </div>
+
+        {step === 0 && (
+          <>
+            <h3>Сборка на заказ</h3>
+            <p className="co-hint">
+              Сборка — это индивидуальность. Заполни анкету по шагам: в конце получишь готовую заявку, которую нужно отправить мне в Telegram или VK.
+              Без сообщения заявка не считается оформленной.
+            </p>
+            <label className="co-label">Твоя ссылка или ник в VK / Telegram</label>
+            <input className="co-in" value={o.contact} onChange={(e) => set('contact', e.target.value)} placeholder="@username или ссылка" />
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <h3>Цвет сборки</h3>
+            <p className="co-hint">Этим цветом будут обводка худа и радара. Выбери из палитры, впиши номер или HEX-код (#000000).</p>
+            <div className="co-palette">
+              {COLOR_PALETTE.map((c, i) => (
+                <button key={c} type="button" className={`co-sw${colorHex === c ? ' on' : ''}`} style={{ background: c }} onClick={() => set('color', String(i + 1))}>
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+            <input className="co-in" value={o.color} onChange={(e) => set('color', e.target.value)} placeholder="Номер цвета или HEX" />
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <h3>Обводка худа</h3>
+            <p className="co-hint">Выбери стиль рамки. Цвет — тот, что ты выбрал на прошлом шаге.</p>
+            <div className="co-pick">
+              {FRAMES.map((_, i) => (
+                <button key={i} type="button" className={`co-opt${o.hudFrame === i + 1 ? ' on' : ''}`} onClick={() => set('hudFrame', i + 1)}>
+                  <div className="co-prev"><FramePreview i={i} c={pc} /></div>
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <h3>Форма радара</h3>
+            <p className="co-hint">В сборке будет плагин /radar для смены формы прямо в игре. Здесь выбери радар, который стоит по умолчанию.</p>
+            <div className="co-pick" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+              {RADARS.map((r) => (
+                <button key={r} type="button" className={`co-opt${o.radar === r ? ' on' : ''}`} onClick={() => set('radar', r)}>
+                  <div className="co-prev"><RadarPreview shape={r} c={pc} /></div>
+                  {r}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {step === 4 && (
+          <>
+            <h3>Логотип сервера</h3>
+            <p className="co-hint">Выбери готовый вариант. Свой текст на лого можно заказать в допах на последнем шаге.</p>
+            <div className="co-pick">
+              {LOGOS.map((_, i) => (
+                <button key={i} type="button" className={`co-opt${o.logo === i + 1 ? ' on' : ''}`} onClick={() => set('logo', i + 1)}>
+                  <div className="co-prev"><LogoPreview i={i} c={pc} /></div>
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {step === 5 && (
+          <>
+            <h3>Кулак и пушки</h3>
+            <p className="co-hint">Файлы сюда не загружаются: вставь ссылку на Яндекс/Google-диск или пришли их мне в личные сообщения.</p>
+            <label className="co-label">Своё фото для кулака (фиста)</label>
+            <input className="co-in" value={o.fist} onChange={(e) => set('fist', e.target.value)} placeholder="https://..." />
+            <label className="co-label">Замена пушек в худе: ссылка на пост или на твой диск</label>
+            <input className="co-in" value={o.guns} onChange={(e) => set('guns', e.target.value)} placeholder="https://..." />
+          </>
+        )}
+
+        {step === 6 && (
+          <>
+            <h3>Графика</h3>
+            <p className="co-hint">Выбери один из вариантов или опиши, какую графику сделать.</p>
+            <div className="co-list">
+              {GRAPHICS.map((g) => (
+                <button key={g} type="button" className={`co-row${o.graphics === g ? ' on' : ''}`} onClick={() => set('graphics', g)}>
+                  {g}
+                </button>
+              ))}
+            </div>
+            <label className="co-label">Нужна своя графика?</label>
+            <textarea className="co-in" rows={3} value={o.graphicsOwn} onChange={(e) => set('graphicsOwn', e.target.value)} placeholder="Опиши подробно" />
+          </>
+        )}
+
+        {step === 7 && (
+          <>
+            <h3>Прицел и пожелания</h3>
+            <p className="co-hint">В сборке будет плагин на 30 прицелов: /crosshair 1–30. Понравился конкретный — укажи номер, добавим его первым.</p>
+            <input className="co-in" value={o.crosshair} onChange={(e) => set('crosshair', e.target.value)} placeholder="Номер прицела" inputMode="numeric" />
+            <label className="co-label">Остальное</label>
+            <p className="co-hint" style={{ marginBottom: 8 }}>Звуки выстрелов, плагины и т.д. Нужное (смена погоды, дамаг-информер, фиксы, FPS-апы) добавим сами.</p>
+            <textarea className="co-in" rows={3} value={o.wishes} onChange={(e) => set('wishes', e.target.value)} placeholder="Пожелания, если есть" />
+          </>
+        )}
+
+        {step === 8 && (
+          <>
+            <h3>Дополнительно</h3>
+            <p className="co-hint">Кастомные модификации, каждая — {CUSTOM_EXTRA_PRICE} ₽. С ними сборка станет ещё уникальнее.</p>
+            <div className="co-list">
+              {EXTRAS.map((e) => {
+                const on = !!o.extras[e.id]
+                return (
+                  <div key={e.id} className={`co-extra${on ? ' on' : ''}`}>
+                    <div style={{ flex: 1 }}>
+                      <b>{e.title}</b>
+                      <p>{e.desc}</p>
+                      {on && e.field &&
+                        (e.field.options ? (
+                          <select className="co-in" value={o.extraField[e.id] ?? ''} onChange={(ev) => set('extraField', { ...o.extraField, [e.id]: ev.target.value })}>
+                            <option value="">{e.field.label}</option>
+                            {e.field.options.map((x) => (
+                              <option key={x}>{x}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input className="co-in" value={o.extraField[e.id] ?? ''} placeholder={`${e.field.label}${e.field.placeholder ? `: ${e.field.placeholder}` : ''}`} onChange={(ev) => set('extraField', { ...o.extraField, [e.id]: ev.target.value })} />
+                        ))}
+                    </div>
+                    <button type="button" className={`u-btn small${on ? '' : ' ghost'}`} style={on ? undefined : { border: '1.5px solid var(--line)' }} onClick={() => set('extras', { ...o.extras, [e.id]: !on })}>
+                      {on ? 'В заказе ✓' : 'Добавить'}
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        )}
+
+        {step === 9 && (
+          <>
+            <h3>Заявка готова</h3>
+            <p className="co-hint">Скопируй текст и отправь мне в личные сообщения — так я увижу заказ и подтвержу цену. Если не написать, заявка может потеряться.</p>
+            <pre className="co-sum">{summary}</pre>
+            <div className="co-nav" style={{ marginTop: 16 }}>
+              <button type="button" className="u-btn" onClick={copy}>
+                {copied ? 'Скопировано ✓' : 'Скопировать заявку'}
+              </button>
+              <a className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} href={CUSTOM_TG} target="_blank" rel="noopener noreferrer">Telegram</a>
+              <a className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} href={CUSTOM_VK} target="_blank" rel="noopener noreferrer">VK</a>
+            </div>
+          </>
+        )}
+
+        {error && tried && <div className="co-err">{error}</div>}
+
+        <div className="co-nav">
+          <button type="button" className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} onClick={() => { setTried(false); setStep((s) => Math.max(0, s - 1)) }} disabled={step === 0}>
+            Назад
+          </button>
+          {step < last ? (
+            <button type="button" className="u-btn" onClick={next}>
+              {step === 8 ? 'К заявке' : 'Далее'}
+            </button>
+          ) : (
+            <button type="button" className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} onClick={() => { setO(EMPTY); setStep(0) }}>
+              Начать заново
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
