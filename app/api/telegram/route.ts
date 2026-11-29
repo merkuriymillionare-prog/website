@@ -1,10 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server'
 import {
-  dbOn, delPromo, getFlag, getOrder, listOrders, listPromos, once, patchOrder, setFlag, setPromo,
+  dbOn, delPromo, delTemp, getFlag, getOrder, getReview, getTemp, listOrders, listPromos, listReviews, once, patchOrder,
+  saveReview, setFlag, setPromo, setTemp,
   type Order, type OrderStatus,
 } from '@/lib/server/db'
-import { AWAY_TEXT, BUSY_TEXT, CLIENT_MSG, STATUS, clientKeyboard, isWorkingNow, keyboard, tgCall } from '@/lib/server/telegram'
+import {
+  AWAY_TEXT, BUSY_TEXT, CLIENT_MSG, REVIEW_ASK, STATUS, clientKeyboard, isWorkingNow, keyboard, starsKeyboard, tgCall, tgJson,
+} from '@/lib/server/telegram'
 
 // Webhook бота: кнопки статусов, команды владельца (/orders, /stats, /promo…) и переписка с клиентами.
 // Бот работает без базы (кнопки и пересылка), а команды /orders, /stats, промокоды требуют подключённой базы.
@@ -51,6 +54,8 @@ const ago = (t: number) => {
 // ---------------- кнопки ----------------
 async function handleCallback(cb: any, owner: string) {
   const chatId = String(cb.message?.chat?.id ?? '')
+  const data0 = String(cb.data || '')
+  if (data0.startsWith('rv:')) return clientRate(cb, chatId, data0)
   if (chatId !== owner) {
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Нет доступа' })
     return
@@ -61,6 +66,34 @@ async function handleCallback(cb: any, owner: string) {
   if (data.startsWith('op:')) {
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
     await showOrder(owner, data.slice(3))
+    return
+  }
+
+  // «Отправить сборку клиенту»: ждём от тебя следующее сообщение со ссылкой и текстом
+  if (data.startsWith('dl:')) {
+    const id = data.slice(3)
+    if (!dbOn()) {
+      await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Нужна база (Upstash)' })
+      return
+    }
+    await setTemp('deliver', id, 3600)
+    await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
+    await send(owner, `📦 Заявка №${id}: пришли одним сообщением ссылку на сборку и свой текст (можно файлом). Я отправлю это клиенту и попрошу отзыв.\nОтмена: /cancel`)
+    return
+  }
+
+  // показать/скрыть отзыв на сайте: rp:<id>:<1|0>
+  const rp = data.match(/^rp:([A-Za-z0-9]+):([01])$/)
+  if (rp) {
+    const r = await getReview(rp[1]).catch(() => null)
+    if (!r) {
+      await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Отзыв не найден' })
+      return
+    }
+    r.shown = rp[2] === '1'
+    await saveReview(r)
+    await tgCall('editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message.message_id, reply_markup: reviewKb(r.id, r.shown) })
+    await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: r.shown ? 'Показан на сайте' : 'Скрыт с сайта' })
     return
   }
 
@@ -122,6 +155,12 @@ async function handleMessage(m: any, owner: string) {
 async function handleOwner(m: any, owner: string) {
   const text: string = (m.text || '').trim()
 
+  // 0) ждём сообщение для выдачи сборки (после кнопки «Отправить сборку клиенту»)
+  if (dbOn() && !m.reply_to_message && !text.startsWith('/')) {
+    const id = await getTemp('deliver').catch(() => null)
+    if (id) return deliver(owner, id, m)
+  }
+
   // 1) ответ реплаем на сообщение про клиента или на заявку → пересылаем клиенту
   const base: string = m.reply_to_message?.text || ''
   if (m.reply_to_message && !text.startsWith('/')) {
@@ -143,12 +182,17 @@ async function handleOwner(m: any, owner: string) {
   const [raw, ...args] = text.split(/\s+/)
   const cmd = raw.split('@')[0].toLowerCase()
 
+  if (cmd === '/cancel') {
+    if (dbOn()) await delTemp('deliver').catch(() => {})
+    return void (await send(owner, 'Отменено.'))
+  }
+
   if (cmd === '/start' || cmd === '/help') {
     return void (await send(
       owner,
       'Команды:\n/orders — открытые заявки\n/order ID — открыть заявку\n/stats — статистика\n' +
         '/promo КОД 10% [макс] — промокод со скидкой в процентах\n/promo КОД 50 [макс] — скидка в рублях\n/promos — список промокодов\n/promo_del КОД — удалить промокод\n' +
-        '/away — включить или выключить автоответ «не на связи»\n\nКлиенту отвечай реплаем (Reply) на сообщение о нём или на его заявку.'
+        '/reviews — отзывы клиентов (показать или скрыть на сайте)\n/away — включить или выключить автоответ «не на связи»\n\nГотовую сборку отправляй кнопкой «📦 Отправить сборку клиенту» под заявкой.\nКлиенту отвечай реплаем (Reply) на сообщение о нём или на его заявку.'
     ))
   }
 
@@ -164,6 +208,7 @@ async function handleOwner(m: any, owner: string) {
   if (cmd === '/orders') return ordersList(owner)
   if (cmd === '/order') return showOrder(owner, args[0] || '')
   if (cmd === '/stats') return stats(owner)
+  if (cmd === '/reviews') return reviewsList(owner)
 
   if (cmd === '/promos') {
     const ps = await listPromos()
@@ -189,6 +234,73 @@ async function handleOwner(m: any, owner: string) {
     const max = Math.max(0, Number(args[2]) || 0)
     await setPromo({ code, type, value, max })
     return void (await send(owner, `🎟 Промокод ${code} создан: скидка ${type === 'percent' ? value + '%' : value + ' ₽'}${max ? ', не больше ' + max + ' использований' : ', без ограничения'}.`))
+  }
+}
+
+// ----- выдача сборки и отзывы -----
+const reviewKb = (id: string, shown: boolean) => ({
+  inline_keyboard: [[shown ? { text: '🙈 Скрыть с сайта', callback_data: `rp:${id}:0` } : { text: '👁 Показать на сайте', callback_data: `rp:${id}:1` }]],
+})
+
+async function deliver(owner: string, id: string, m: any) {
+  const o = await getOrder(id).catch(() => null)
+  if (!o) {
+    await delTemp('deliver').catch(() => {})
+    return void (await send(owner, `Заявка №${id} не найдена.`))
+  }
+  if (!o.clientChat) {
+    await delTemp('deliver').catch(() => {})
+    return void (await send(owner, `Клиент по заявке №${id} ещё не нажал «Запустить» в боте, поэтому я не могу ему написать. Отправь сборку по контакту (${o.contact}) и попроси нажать кнопку на сайте.`))
+  }
+  const ok1 = await send(o.clientChat, `✅ Твоя сборка по заявке №${id} готова! Ниже ссылка и инструкция.`)
+  const ok2 = ok1 && (await tgCall('copyMessage', { chat_id: o.clientChat, from_chat_id: owner, message_id: m.message_id }))
+  if (!ok2) return void (await send(owner, '⚠️ Не удалось отправить (клиент мог заблокировать бота). Сообщение ещё ждёт, пришли заново или /cancel.'))
+  await delTemp('deliver').catch(() => {})
+  await patchOrder(id, { status: 'd', deliveredAt: Date.now() }).catch(() => {})
+  await send(o.clientChat, REVIEW_ASK, { reply_markup: starsKeyboard(id) })
+  await send(owner, `✅ Заявка №${id}: сборка отправлена клиенту, статус «Готово», отзыв запрошен.`)
+}
+
+// клиент нажал оценку
+async function clientRate(cb: any, chatId: string, data: string) {
+  const m = data.match(/^rv:([A-Z0-9]+):([1-5])$/)
+  const o = m && dbOn() ? await getOrder(m[1]).catch(() => null) : null
+  if (!m || !o || o.clientChat !== chatId) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id }))
+  if (o.reviewId) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Отзыв уже оставлен, спасибо!' }))
+  await setTemp(`rv:${chatId}`, JSON.stringify({ id: m[1], n: Number(m[2]) }), 7 * 86400)
+  await tgCall('editMessageText', {
+    chat_id: chatId,
+    message_id: cb.message.message_id,
+    text: `Оценка: ${'★'.repeat(Number(m[2]))}\n\nНапиши пару слов об отзыве одним сообщением. Или отправь /skip, чтобы оставить только оценку.`,
+  })
+  await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
+}
+
+// клиент прислал текст отзыва
+async function saveClientReview(m: any, owner: string, chatId: string, pend: { id: string; n: number }, text: string) {
+  const o = await getOrder(pend.id).catch(() => null)
+  await delTemp(`rv:${chatId}`).catch(() => {})
+  if (!o || o.reviewId) return
+  const name = String(m.from?.first_name || 'Клиент').trim().slice(0, 30) || 'Клиент'
+  const photos = await tgJson('getUserProfilePhotos', { user_id: m.from?.id, limit: 1 }).catch(() => null)
+  const sizes = photos?.photos?.[0]
+  const avatar: string | undefined = sizes?.length ? (sizes.find((s: any) => s.width >= 160) || sizes[sizes.length - 1]).file_id : undefined
+  const clean = text.trim().slice(0, 600)
+  const id = Math.random().toString(36).slice(2, 8).toUpperCase()
+  const shown = pend.n >= 4 && clean.length >= 3 // хорошие отзывы сразу на сайт, остальные ждут твоего решения
+  await saveReview({ id, orderId: o.id, chat: chatId, name, avatar, stars: pend.n, text: clean, shown, createdAt: Date.now() })
+  await patchOrder(o.id, { reviewId: id }).catch(() => {})
+  await send(chatId, shown ? 'Спасибо за отзыв! Он появится на сайте. 💙' : 'Спасибо за отзыв! 💙')
+  await send(owner, `⭐ Новый отзыв · заявка №${o.id}\n${name}: ${'★'.repeat(pend.n)}${'☆'.repeat(5 - pend.n)}\n\n${clean || '(только оценка)'}\n\n${shown ? 'Уже показан на сайте.' : 'На сайте скрыт, пока ты не нажмёшь кнопку.'}`, {
+    reply_markup: clean ? reviewKb(id, shown) : undefined,
+  })
+}
+
+async function reviewsList(owner: string) {
+  const rs = (await listReviews(10)).filter((r) => r.text)
+  if (!rs.length) return void (await send(owner, 'Отзывов пока нет.'))
+  for (const r of rs) {
+    await send(owner, `${r.shown ? '👁 На сайте' : '🙈 Скрыт'} · №${r.orderId}\n${r.name}: ${'★'.repeat(r.stars)}\n\n${r.text}`, { reply_markup: reviewKb(r.id, r.shown) })
   }
 }
 
@@ -228,6 +340,16 @@ async function handleClient(m: any, owner: string, chatId: string) {
   const who = [m.from?.first_name, m.from?.username ? '@' + m.from.username : ''].filter(Boolean).join(' ') || 'без имени'
   const text: string = m.text || ''
   const start = text.match(/^\/start(?:\s+([A-Za-z0-9]{3,10}))?/)
+
+  // клиент пишет текст отзыва после выбора оценки
+  if (!start && text && dbOn()) {
+    const raw = await getTemp(`rv:${chatId}`).catch(() => null)
+    if (raw) {
+      const pend = JSON.parse(raw)
+      const skip = text.trim().toLowerCase() === '/skip'
+      if (skip || !text.startsWith('/')) return saveClientReview(m, owner, chatId, pend, skip ? '' : text)
+    }
+  }
 
   if (start) {
     const id = start[1]?.toUpperCase()

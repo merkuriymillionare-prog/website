@@ -226,3 +226,13 @@ html { font-size: clamp(16px, 0.6vw + 7.4px, 28px); }
 .u-hero.brand .u-btn.big { padding: clamp(.7rem, 1.7vh, 1.1rem) clamp(1rem, 1.8vw, 2.2rem); font-size: clamp(.78rem, min(1.05vw, 2vh), 1.05rem); border-radius: 1rem; }
 @media (max-width: 900px) { .u-hero-text::before { display: none; } .u-hero.brand .u-btn.big { font-size: .9rem; padding: .9rem 1.5rem; } .u-hero-text { position: relative; left: auto; bottom: auto; width: auto; text-align: center; margin-top: -1.5rem; padding: 0 1rem 1.5rem; } .u-hero.brand .u-cta { justify-content: center; } .u-hero.brand h1 { font-size: clamp(1.6rem, 6vw, 2.4rem); } .u-hero.brand p { font-size: 1rem; } }
 @media (max-width: 600px) { .u-hero-art { min-height: 38vh; } .u-hero-text { margin-top: -2rem; } }
+
+/* FAQ */
+.u-faq { display: grid; gap: 0.625rem; margin-top: 1rem; }
+.u-faq details { background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; padding: 0 1.25rem; }
+.u-faq summary { cursor: pointer; padding: 1rem 0; font-weight: 700; list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+.u-faq summary::-webkit-details-marker { display: none; }
+.u-faq summary::after { content: '+'; color: var(--accent); font-size: 1.4rem; line-height: 1; }
+.u-faq details[open] summary::after { content: '−'; }
+.u-faq p { padding: 0 0 1.1rem; color: var(--muted, inherit); opacity: 0.85; }
+.u-ava { background-size: cover; background-position: center; }

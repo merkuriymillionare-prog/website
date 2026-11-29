@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { checkPromo, dbOn, saveOrder, usePromo } from '@/lib/server/db'
 import { keyboard, tgCall } from '@/lib/server/telegram'
 
 // Приём заявок из конструктора: отправляет текст заявки владельцу в Telegram через бота.
@@ -21,16 +22,17 @@ export async function POST(req: Request) {
   const chat = process.env.TG_CHAT_ID
   if (!token || !chat) return NextResponse.json({ ok: false, error: 'not_configured' }, { status: 503 })
 
-  let body: { text?: unknown; contact?: unknown; hp?: unknown }
+  let body: { text?: unknown; contact?: unknown; hp?: unknown; promo?: unknown; total?: unknown }
   try {
     body = await req.json()
   } catch {
     return NextResponse.json({ ok: false, error: 'bad_request' }, { status: 400 })
   }
-  if (body.hp) return NextResponse.json({ ok: true, id: '0000' }) // ловушка для ботов: тихо игнорируем
+  if (body.hp) return NextResponse.json({ ok: true, id: '0000', bot: '' }) // ловушка для ботов: тихо игнорируем
 
   const text = typeof body.text === 'string' ? body.text.trim() : ''
   const contact = typeof body.contact === 'string' ? body.contact.trim() : ''
+  const total = Math.max(0, Math.min(100000, Math.round(Number(body.total) || 0)))
   if (text.length < 20 || text.length > 3500 || contact.length < 3 || contact.length > 200) {
     return NextResponse.json({ ok: false, error: 'bad_request' }, { status: 400 })
   }
@@ -38,19 +40,45 @@ export async function POST(req: Request) {
   const ip = (req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim()
   if (limited(ip)) return NextResponse.json({ ok: false, error: 'too_many' }, { status: 429 })
 
-  const id = Date.now().toString(36).slice(-4).toUpperCase() + Math.floor(Math.random() * 90 + 10)
-  const message = `🆕 Новая заявка №${id}\n\n${text}`
-
-  try {
-    const ok = await tgCall('sendMessage', {
-      chat_id: chat,
-      text: message,
-      disable_web_page_preview: true,
-      reply_markup: keyboard(contact),
-    })
-    if (!ok) return NextResponse.json({ ok: false, error: 'telegram_failed' }, { status: 502 })
-  } catch {
-    return NextResponse.json({ ok: false, error: 'telegram_failed' }, { status: 502 })
+  // Промокод проверяется на сервере: скидку считаем сами, а не берём из браузера
+  let discount = 0
+  let promo = ''
+  const promoIn = typeof body.promo === 'string' ? body.promo.trim() : ''
+  if (promoIn) {
+    if (!dbOn()) return NextResponse.json({ ok: false, error: 'bad_promo' }, { status: 400 })
+    try {
+      const r = await checkPromo(promoIn, total)
+      if (!r.ok) return NextResponse.json({ ok: false, error: 'bad_promo' }, { status: 400 })
+      discount = r.discount
+      promo = r.code
+    } catch {
+      return NextResponse.json({ ok: false, error: 'bad_promo' }, { status: 400 })
+    }
   }
-  return NextResponse.json({ ok: true, id })
+  const final = Math.max(0, total - discount)
+
+  const id = Date.now().toString(36).slice(-4).toUpperCase() + Math.floor(Math.random() * 90 + 10)
+  let money = ''
+  if (promo) money = `\n\n🎟 Промокод ${promo}: −${discount} ₽\n💰 К оплате: ${final} ₽ (было ${total} ₽)`
+  else if (total) money = `\n\n💰 К оплате: ${total} ₽`
+  const message = `🆕 Новая заявка №${id}\n\n${text}${money}`
+
+  const ok = await tgCall('sendMessage', {
+    chat_id: chat,
+    text: message,
+    disable_web_page_preview: true,
+    reply_markup: keyboard(contact, id),
+  }).catch(() => false)
+  if (!ok) return NextResponse.json({ ok: false, error: 'telegram_failed' }, { status: 502 })
+
+  if (dbOn()) {
+    try {
+      const now = Date.now()
+      await saveOrder({ id, text: `${text}${money}`, contact, total, discount, final, promo: promo || undefined, status: 'n', createdAt: now, updatedAt: now })
+      if (promo) await usePromo(promo)
+    } catch {
+      /* заявка уже у тебя в Telegram; база — дополнение */
+    }
+  }
+  return NextResponse.json({ ok: true, id, bot: process.env.TG_BOT_USERNAME || '' })
 }
