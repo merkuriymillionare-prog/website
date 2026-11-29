@@ -236,3 +236,24 @@ html { font-size: clamp(16px, 0.6vw + 7.4px, 28px); }
 .u-faq details[open] summary::after { content: '−'; }
 .u-faq p { padding: 0 0 1.1rem; color: var(--muted, inherit); opacity: 0.85; }
 .u-ava { background-size: cover; background-position: center; }
+
+/* вход и кабинет */
+.u-acc { background: none; border: 0; color: rgba(255,255,255,0.9); padding: 0.375rem 0.75rem; border-radius: 0.75rem; font-size: 0.9375rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.5rem; text-shadow: 0 1px 8px rgba(0,0,0,0.6); }
+.u-acc:hover, .u-acc.on { background: rgba(255,255,255,0.14); color: #fff; }
+.u-acc-ava, .u-me-ava { background: var(--accent, #e8566f) center/cover; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 800; color: #fff; flex: none; }
+.u-acc-ava { width: 1.75rem; height: 1.75rem; font-size: 0.8rem; }
+.u-me { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+.u-me-ava { width: 4.5rem; height: 4.5rem; font-size: 1.6rem; }
+.u-me-act { margin-left: auto; display: flex; gap: 0.625rem; flex-wrap: wrap; }
+.u-login { min-height: 3rem; }
+.u-orders { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.u-order { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; padding: 0.875rem 1rem; border: 1px solid var(--line); border-radius: 0.875rem; background: rgba(255,255,255,0.03); }
+.u-order small { margin-left: auto; opacity: 0.7; }
+@media (max-width: 900px) { .u-acc { padding: 0.75rem; width: 100%; justify-content: flex-start; } .u-me-act { margin-left: 0; } }
+
+.u-steps { margin: 0 0 1.25rem 1.25rem; display: grid; gap: 0.375rem; }
+.u-steps a { color: var(--accent, #e8566f); font-weight: 700; }
+.u-codebox { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.u-codein { background: rgba(255,255,255,0.06); border: 1px solid var(--line); border-radius: 0.9375rem; color: var(--ink, #fff); font-size: 1.5rem; letter-spacing: 0.35em; text-align: center; padding: 0.625rem 1rem; width: 11.5rem; font-weight: 700; }
+.u-codein.small { font-size: 1.05rem; letter-spacing: 0.1em; width: 12rem; }
+.u-linkbtn { background: none; border: 0; color: var(--accent, #e8566f); text-decoration: underline; padding: 0 0.25rem; cursor: pointer; }

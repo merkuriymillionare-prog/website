@@ -35,11 +35,20 @@ export type Order = {
   lastRemind?: number
   reviewId?: string
   deliveredAt?: number
+  tgId?: string // Telegram-аккаунт, если клиент вошёл на сайте через Telegram
 }
 
 export async function saveOrder(o: Order) {
   await cmd(['SET', `order:${o.id}`, JSON.stringify(o)])
   await cmd(['ZADD', 'orders', o.createdAt, o.id])
+  if (o.tgId) await cmd(['ZADD', `uorders:${o.tgId}`, o.createdAt, o.id])
+}
+
+export async function listUserOrders(tgId: string, limit = 30): Promise<Order[]> {
+  const ids: string[] = await cmd(['ZREVRANGE', `uorders:${tgId}`, 0, limit - 1])
+  if (!ids || !ids.length) return []
+  const vals: Array<string | null> = await cmd(['MGET', ...ids.map((i) => `order:${i}`)])
+  return vals.filter(Boolean).map((v) => JSON.parse(v as string) as Order)
 }
 
 export async function getOrder(id: string): Promise<Order | null> {
@@ -63,7 +72,7 @@ export async function listOrders(limit = 200): Promise<Order[]> {
 }
 
 // ---- промокоды ----
-export type Promo = { code: string; type: 'percent' | 'fixed'; value: number; max: number }
+export type Promo = { code: string; type: 'percent' | 'fixed'; value: number; max: number; off?: boolean }
 
 export async function setPromo(p: Promo) {
   await cmd(['SET', `promo:${p.code}`, JSON.stringify(p)])
@@ -98,6 +107,7 @@ export async function checkPromo(codeRaw: string, total: number) {
   if (!/^[A-Z0-9_-]{3,20}$/.test(code)) return { ok: false as const, error: 'not_found' }
   const p = await getPromo(code)
   if (!p) return { ok: false as const, error: 'not_found' }
+  if (p.off) return { ok: false as const, error: 'not_found' }
   if (p.max > 0 && p.used >= p.max) return { ok: false as const, error: 'exhausted' }
   const discount = p.type === 'percent' ? Math.round((total * p.value) / 100) : Math.min(p.value, total)
   return { ok: true as const, code, discount, final: Math.max(0, total - discount), label: p.type === 'percent' ? `−${p.value}%` : `−${p.value} ₽` }
@@ -177,4 +187,83 @@ export async function dbPing(): Promise<string> {
   } catch (e) {
     return `Ошибка базы: ${(e as Error).message}`
   }
+}
+
+// ---- счётчик «не больше N раз за окно» (антиспам) ----
+export async function hit(key: string, windowSec: number): Promise<number> {
+  const k = `hit:${key}`
+  const n = Number(await cmd(['INCR', k]))
+  if (n === 1) await cmd(['EXPIRE', k, windowSec])
+  return n
+}
+
+// ---- чёрный список: id вида "id:123" и ники вида "u:name" ----
+export const banKeyId = (id: string | number) => `id:${String(id).trim()}`
+export const banKeyUser = (name: string) =>
+  `u:${String(name).trim().replace(/^(https?:\/\/)?(t\.me\/|telegram\.me\/)/i, '').replace(/^@/, '').toLowerCase()}`
+export async function ban(key: string) {
+  await cmd(['SADD', 'bans', key])
+}
+export async function unban(key: string) {
+  await cmd(['SREM', 'bans', key])
+}
+export async function listBans(): Promise<string[]> {
+  return ((await cmd(['SMEMBERS', 'bans'])) || []).sort()
+}
+export async function isBanned(keys: string[]): Promise<boolean> {
+  for (const k of keys.filter(Boolean)) {
+    if (Number(await cmd(['SISMEMBER', 'bans', k]))) return true
+  }
+  return false
+}
+
+// ---- подписчики рассылки: те, кто нажал Start в боте ----
+export async function subscribe(chat: string, name: string) {
+  await cmd(['SADD', 'subs', chat])
+  await cmd(['HSET', 'subnames', chat, name.slice(0, 60)])
+}
+export async function unsubscribe(chat: string) {
+  await cmd(['SREM', 'subs', chat])
+}
+export async function listSubs(): Promise<string[]> {
+  return (await cmd(['SMEMBERS', 'subs'])) || []
+}
+export async function countSubs(): Promise<number> {
+  return Number(await cmd(['SCARD', 'subs'])) || 0
+}
+
+// ---- промокод привязан к аккаунту: работает и в боте, и на сайте ----
+export async function checkPromoFor(codeRaw: string, total: number, tgId?: string) {
+  const r = await checkPromo(codeRaw, total)
+  if (r.ok && tgId && Number(await cmd(['SISMEMBER', `promo:${r.code}:users`, tgId]))) return { ok: false as const, error: 'used' }
+  return r
+}
+export async function markPromoUsed(code: string, tgId: string) {
+  await cmd(['SADD', `promo:${code}:users`, tgId]) // один аккаунт использует код один раз
+  const cur = await cmd(['GET', `acct:${tgId}:promo`])
+  if (cur === code) await cmd(['DEL', `acct:${tgId}:promo`])
+}
+export async function setAcctPromo(tgId: string, code: string | null) {
+  if (code) await cmd(['SET', `acct:${tgId}:promo`, code])
+  else await cmd(['DEL', `acct:${tgId}:promo`])
+}
+export async function getAcctPromo(tgId: string): Promise<string | null> {
+  return (await cmd(['GET', `acct:${tgId}:promo`])) || null
+}
+
+// ---- одноразовые коды входа, которые выдаёт бот ----
+export type LoginUser = { id: string; name: string; username?: string; photo?: string }
+export async function createLoginCode(u: LoginUser): Promise<string> {
+  for (let i = 0; i < 5; i++) {
+    const code = String(Math.floor(100000 + Math.random() * 900000))
+    if ((await cmd(['SET', `login:${code}`, JSON.stringify(u), 'EX', 300, 'NX'])) === 'OK') return code
+  }
+  throw new Error('code_collision')
+}
+export async function consumeLoginCode(code: string): Promise<LoginUser | null> {
+  if (!/^\d{6}$/.test(code)) return null
+  const v = await cmd(['GET', `login:${code}`])
+  if (!v) return null
+  await cmd(['DEL', `login:${code}`]) // код одноразовый
+  return JSON.parse(v) as LoginUser
 }

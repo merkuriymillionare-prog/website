@@ -13,7 +13,10 @@ const DISCORD = 'https://discord.gg/t7fwKMdcu8'
 const EMAIL = 'mailto:nelacostework@gmail.com'
 const VK = 'https://vk.ru/nelacostework'
 
-type View = 'home' | 'builds' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews'
+type View = 'home' | 'builds' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews' | 'account'
+type Me = { id: string; name: string; username?: string; photo?: string }
+type MyOrder = { id: string; status: string; final: number; createdAt: number }
+const ORDER_STATUS: Record<string, string> = { n: '🆕 Новая', w: '🔧 В работе', p: '💰 Оплачена', d: '✅ Готова', x: '❌ Отклонена' }
 const NAV: [View, string][] = [
   ['home', 'Главная'],
   ['builds', 'Сборки'],
@@ -70,6 +73,16 @@ export default function Page() {
   const [zoom, setZoom] = useState<{ items: { id: string; src: string; title: string }[]; id: string } | null>(null)
   const [videoOn, setVideoOn] = useState(false)
   const [toast, setToast] = useState('')
+  const [me, setMe] = useState<Me | null>(null)
+  const [meBot, setMeBot] = useState('')
+  const [meReady, setMeReady] = useState(false)
+  const [myOrders, setMyOrders] = useState<MyOrder[] | null>(null)
+  const [code, setCode] = useState('')
+  const [codeErr, setCodeErr] = useState('')
+  const [codeBusy, setCodeBusy] = useState(false)
+  const [myPromo, setMyPromo] = useState<{ code: string; label: string } | null>(null)
+  const [promoIn, setPromoIn] = useState('')
+  const [promoMsg, setPromoMsg] = useState('')
   const [showTop, setShowTop] = useState(false)
   const [scrolled, setScrolled] = useState(false)
 
@@ -95,10 +108,54 @@ export default function Page() {
     try { localStorage.setItem('nw-favs', JSON.stringify(favs)) } catch {}
   }, [favs, favsLoaded])
 
+  // кто вошёл через Telegram
+  useEffect(() => {
+    fetch('/api/me', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { setMe(j.user || null); setMeBot(j.bot || ''); setMyPromo(j.promo || null) })
+      .catch(() => {})
+      .finally(() => setMeReady(true))
+  }, [])
+  useEffect(() => {
+    if (view !== 'account' || !me) return
+    fetch('/api/my-orders', { cache: 'no-store' }).then((r) => r.json()).then((j) => setMyOrders(j.orders || [])).catch(() => setMyOrders([]))
+  }, [view, me])
+  // вход по коду из бота
+  const sendCode = async () => {
+    setCodeErr('')
+    setCodeBusy(true)
+    try {
+      const r = await fetch('/api/auth/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+      const j = await r.json().catch(() => ({}))
+      if (j.ok) {
+        setCode('')
+        const m = await fetch('/api/me', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)
+        if (m) { setMe(m.user || null); setMyPromo(m.promo || null) }
+      } else setCodeErr(j.error === 'too_many' ? 'Слишком много попыток. Подожди 10 минут.' : j.error === 'no_db' ? 'Вход пока недоступен.' : 'Код неверный или устарел. Получи новый в боте командой /login.')
+    } finally {
+      setCodeBusy(false)
+    }
+  }
+  const activatePromo = async (remove = false) => {
+    setPromoMsg('')
+    const r = await fetch('/api/account/promo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(remove ? { remove: true } : { code: promoIn }) })
+    const j = await r.json().catch(() => ({}))
+    if (j.ok) {
+      setMyPromo(remove ? null : { code: j.code, label: j.label })
+      setPromoIn('')
+      setPromoMsg(remove ? 'Промокод снят.' : `Промокод ${j.code} активирован, скидка применится при заказе.`)
+    } else setPromoMsg(j.error === 'used' ? 'Ты уже использовал этот промокод.' : j.error === 'exhausted' ? 'Этот промокод уже закончился.' : 'Такого промокода нет.')
+  }
+  const logout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+    setMe(null)
+    setMyOrders(null)
+  }
+
   // вкладка запоминается в адресе (#builds)
   useEffect(() => {
     const h = window.location.hash.replace('#', '') as View
-    if (NAV.some(([k]) => k === h)) setView(h)
+    if (NAV.some(([k]) => k === h) || h === 'account') setView(h)
   }, [])
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
@@ -226,6 +283,16 @@ export default function Page() {
                 {label}
               </button>
             ))}
+            <button className={`u-acc${view === 'account' ? ' on' : ''}`} onClick={() => go('account')}>
+              {me ? (
+                <>
+                  <span className="u-acc-ava" style={me.photo ? { backgroundImage: `url(${me.photo})` } : undefined}>{me.photo ? '' : me.name.charAt(0).toUpperCase()}</span>
+                  {me.name.split(' ')[0]}
+                </>
+              ) : (
+                'Войти'
+              )}
+            </button>
             <a className="u-btn small" style={{ marginLeft: 8 }} href={TG} target="_blank" rel="noopener noreferrer">
               Написать
             </a>
@@ -470,6 +537,82 @@ export default function Page() {
         )}
 
         {/* ОТЗЫВЫ */}
+        {view === 'account' && (
+          <div className="u-wrap u-page">
+            <h1 className="u-page-title">Личный кабинет</h1>
+            {!me && (
+              <div className="u-panel">
+                <h2>Вход через Telegram-бота</h2>
+                <p className="u-page-sub" style={{ marginBottom: '1.25rem' }}>
+                  Пароль не нужен: бот выдаст одноразовый код, ты вводишь его здесь. После входа контакт в заявке подставится сам, промокоды из бота заработают на сайте, а все заказы будут видны в кабинете.
+                </p>
+                <ol className="u-steps">
+                  <li>Открой бота{meBot ? '' : ' (скоро будет доступен)'} и нажми Start{meBot && <>: <a href={`https://t.me/${meBot}?start=login`} target="_blank" rel="noopener noreferrer">@{meBot}</a></>}</li>
+                  <li>Бот пришлёт 6 цифр. Если не пришли, отправь ему <b>/login</b></li>
+                  <li>Введи код ниже</li>
+                </ol>
+                <div className="u-codebox">
+                  <input
+                    className="u-codein"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    placeholder="000000"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && code.length === 6) sendCode() }}
+                  />
+                  <button className="u-btn" disabled={code.length !== 6 || codeBusy} onClick={sendCode}>{codeBusy ? 'Проверяю…' : 'Войти'}</button>
+                </div>
+                {codeErr && <p style={{ color: '#ff8a8a', marginTop: '0.75rem' }}>{codeErr}</p>}
+              </div>
+            )}
+            {me && (
+              <>
+                <div className="u-panel u-me">
+                  <div className="u-me-ava" style={me.photo ? { backgroundImage: `url(${me.photo})` } : undefined}>{me.photo ? '' : me.name.charAt(0).toUpperCase()}</div>
+                  <div>
+                    <h2 style={{ marginBottom: 2 }}>{me.name}</h2>
+                    <p>{me.username ? `@${me.username}` : `id ${me.id}`}</p>
+                  </div>
+                  <div className="u-me-act">
+                    <button className="u-btn" onClick={() => setBuilderOpen(true)}>Собрать сборку</button>
+                    <button className="u-btn ghost" onClick={logout}>Выйти</button>
+                  </div>
+                </div>
+                <div className="u-panel">
+                  <h2>Промокод</h2>
+                  {myPromo ? (
+                    <p style={{ marginTop: '0.5rem' }}>Активен: <b>{myPromo.code}</b> ({myPromo.label}). Применится автоматически к следующему заказу. <button className="u-linkbtn" onClick={() => activatePromo(true)}>Снять</button></p>
+                  ) : (
+                    <p style={{ marginTop: '0.5rem', opacity: 0.8 }}>Введи код, и скидка применится сама при заказе. Код можно активировать и в боте: <b>/promo КОД</b>.</p>
+                  )}
+                  <div className="u-codebox" style={{ marginTop: '1rem' }}>
+                    <input className="u-codein small" placeholder="КОД" value={promoIn} onChange={(e) => setPromoIn(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20))} onKeyDown={(e) => { if (e.key === 'Enter' && promoIn.length >= 3) activatePromo() }} />
+                    <button className="u-btn" disabled={promoIn.length < 3} onClick={() => activatePromo()}>Активировать</button>
+                  </div>
+                  {promoMsg && <p style={{ marginTop: '0.75rem' }}>{promoMsg}</p>}
+                </div>
+                <div className="u-panel">
+                  <h2>Мои заказы</h2>
+                  {myOrders === null && <p>Загружаю…</p>}
+                  {myOrders && !myOrders.length && <p>Пока заказов нет. Собери свою сборку в конструкторе, и она появится здесь.</p>}
+                  <div className="u-orders">
+                    {(myOrders || []).map((o) => (
+                      <div className="u-order" key={o.id}>
+                        <b>№{o.id}</b>
+                        <span>{ORDER_STATUS[o.status] || o.status}</span>
+                        <span>{o.final} ₽</span>
+                        <small>{new Date(o.createdAt).toLocaleDateString('ru-RU')}</small>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {view === 'reviews' && (
           <div className="u-wrap u-page">
             <h1 className="u-page-title">Отзывы</h1>

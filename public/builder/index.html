@@ -159,16 +159,16 @@ var CONFIG = {
   radars: ['Прямоугольник','Овал','Круглый','Квадратный'],
   // картинки графики: замени на свои скриншоты (положи в /public/builder/img и поменяй пути)
   graphics: [
-    {t:'Графика #1',img:'/screenshots/nelacoste-the-coolest-modification.webp'},
-    {t:'Графика #2',img:'/screenshots/blue-gta-333-fps.webp'},
-    {t:'Графика #3',img:'/screenshots/beige-gta.webp'},
-    {t:'Графика #4',img:'/screenshots/samp-style-gta.webp'},
+    {t:'ENB (сильные ПК)',img:'/screenshots/nelacoste-the-coolest-modification.webp'},
+    {t:'ENB (средние ПК)',img:'/screenshots/blue-gta-333-fps.webp'},
+    {t:'Улучшенная графика от Radmir',img:'/screenshots/beige-gta.webp'},
+    {t:'Стандартная графика от Radmir',img:'/screenshots/samp-style-gta.webp'},
     {t:'Графика #5',img:'/screenshots/whiterz-gta.webp'},
     {t:'Графика #6',img:'/screenshots/culture-soulrage-gta.webp'},
     {t:'Графика #7',img:'/screenshots/exshade-own-the-night.webp'},
-    {t:'Графика #8',img:'/screenshots/external-the-scariets-dark-streets.webp'},
-    {t:'Улучшенная графика от Radmir #9',img:'/screenshots/invicta-purple-gta.webp'},
-    {t:'Графика #10',img:'/screenshots/hatoyama-let-s-take-out-all-the-opps.webp'}
+    {t:'Графика #8 (гетто-стиль)',img:'/screenshots/external-the-scariets-dark-streets.webp'},
+    {t:'Графика #9 (гетто-стиль)',img:'/screenshots/invicta-purple-gta.webp'},
+    {t:'Графика #10 (гетто-стиль)',img:'/screenshots/hatoyama-let-s-take-out-all-the-opps.webp'}
   ],
   radarImg: '/screenshots/nelacoste-the-coolest-modification.webp', // фон карты в примерах радара
   weaponCats: [
@@ -220,7 +220,7 @@ function nExtras(){return picked().length}
 function total(){return CONFIG.basePrice+nExtras()*CONFIG.extraPrice}
 function wLine(c){var a=o.w[c.id].slice().sort(function(x,y){return x-y});var l=(o.links['w_'+c.id]||'').trim();return c.short+': '+(a.length?'№ '+a.join(', '):'—')+(l?' / ссылка: '+l:'')}
 function error(){if(step>=XS&&step<STEPS.length-1&&o.extras[CONFIG.extras[step-XS].id]===undefined)return 'Выбери: добавить этот доп в заказ или не добавлять';if(step===0&&o.contact.trim().length<3)return 'Укажи ссылку или ник в VK / Telegram';if(step===1&&!colorHex())return 'Выбери цвет из палитры или впиши HEX, например #ff3355';return ''}
-function promoBlock(){var ok=promo&&promo.code===promoCode;
+function promoBlock(){var ok=promo&&promo.code===promoCode;if(promoCode&&!promoBusy&&!promoErr&&(!promo||promo.t!==total()))setTimeout(applyPromo,0);
   return '<label class="l">Промокод (если есть)</label><div style="display:flex;gap:.6rem"><input class="in" data-pc="1" value="'+esc(promoCode)+'" placeholder="Введи промокод" style="max-width:20rem;text-transform:uppercase"><button class="btn ghost" id="promoapply"'+(promoBusy?' disabled':'')+'>'+(promoBusy?'Проверяю…':'Применить')+'</button></div>'+(ok?'<p class="small" style="color:#7be0a0;font-weight:700">Скидка '+esc(promo.label)+': −'+promo.discount+' ₽. К оплате: '+promo.final+' ₽</p>':(promoErr?'<p class="err" style="margin-top:.5rem">'+promoErr+'</p>':''))+'<p class="small" style="margin-top:.8rem">Итого: <b style="color:var(--gold)">'+(ok?promo.final+' ₽ (было '+total()+' ₽)':total()+' ₽')+'</b></p>'}
 function lk(k){var v=(o.links[k]||'').trim();return v?' / ссылка: '+v:''}
 function summary(){
@@ -245,7 +245,7 @@ function linkIn(key,label,ph){return '<label class="l">'+label+'</label><input c
 function body(){
   var c=colorHex()||'#c0596a',h='';
   if(step===0)h='<h1>Собрать свою сборку</h1><p class="hint">Сборка — это индивидуальность. Заполни анкету по шагам: в конце получишь готовую заявку, которую нужно отправить мне в Telegram или VK.</p><label class="l">Твоя ссылка или ник в VK / Telegram</label><input class="in" data-k="contact" value="'+esc(o.contact)+'" placeholder="@username или ссылка"><p class="small">После оформления заказа, пожалуйста, напишите в наш VK или Telegram, чтобы подтвердить.</p><div class="how"><div><b>1. Выбираешь стиль</b><p>Цвет, обводка худа, радар, логотип и графика — всё.</p></div><div><b>2. Получаешь заявку</b><p>В конце — готовый текст с итоговой ценой. Его можно скопировать одним нажатием.</p></div><div><b>3. Пишешь мне</b><p>Отправляешь заявку в Telegram или VK, я подтверждаю цену и делаю сборку.</p></div></div>';
-  if(step===1)h='<h1>Цвет сборки</h1><p class="hint">Этим цветом будут обводка худа и радара. Нажми на оттенок в палитре (200 цветов), впиши его номер или HEX-код (#000000).</p><input class="in" style="margin-bottom:1rem" data-k="color" value="'+esc(o.color)+'" placeholder="Номер цвета (1–200) или HEX"><div class="code"><i style="background:'+(colorHex()||'transparent')+'"></i><div><span>Код цвета</span><b>'+(colorHex()?hexU(colorHex()):'—')+'</b><em>'+(colorHex()?'RGB '+rgbStr(colorHex()):'выбери оттенок в палитре')+'</em></div></div><div class="pal">'+Array.apply(null,Array(25)).map(function(_,g){var b='';for(var k=0;k<8;k++){var n=g*8+k+1,col=CONFIG.palette[n-1];b+='<button type="button" data-color="'+n+'" class="'+(colorHex()===col&&/^\d+$/.test(o.color.trim())&&+o.color.trim()===n?'on':'')+'" style="background:'+col+'">'+n+'</button>'}return '<div class="pg">'+b+'</div>'}).join('')+'</div>';
+  if(step===1)h='<h1>Цвет сборки</h1><p class="hint">Этим цветом будут обводка худа и радара. Нажми на оттенок в палитре (200 цветов), впиши его номер или HEX-код (#000000).</p><input class="in" style="margin-bottom:1rem" data-k="color" value="'+esc(o.color)+'" placeholder="Номер цвета (1–200) или HEX"><div class="code"><i style="background:'+(colorHex()||'transparent')+'"></i><div><span>Код цвета (как в Photoshop)</span><b>'+(colorHex()?hexU(colorHex()):'—')+'</b><em>'+(colorHex()?'RGB '+rgbStr(colorHex()):'выбери оттенок в палитре')+'</em></div></div><div class="pal">'+Array.apply(null,Array(25)).map(function(_,g){var b='';for(var k=0;k<8;k++){var n=g*8+k+1,col=CONFIG.palette[n-1];b+='<button type="button" data-color="'+n+'" class="'+(colorHex()===col&&/^\d+$/.test(o.color.trim())&&+o.color.trim()===n?'on':'')+'" style="background:'+col+'">'+n+'</button>'}return '<div class="pg">'+b+'</div>'}).join('')+'</div>';
   if(step===2)h='<h1>Обводка худа</h1><p class="hint">Выбери стиль рамки. Цвет — тот, что ты выбрал на прошлом шаге.</p><div class="pick pick3">'+FRAMES.map(function(_,i){return '<button class="opt'+(o.frame===i+1?' on':'')+'" data-frame="'+(i+1)+'"><div class="iw" style="width:100%">'+frameSvg(i,c)+imgOver('frames/'+(i+1))+'</div>'+(i+1)+'</button>'}).join('')+'</div>';
   if(step===3)h='<h1>Форма радара</h1><p class="hint">В сборке будет плагин /radar для смены формы прямо в игре. Здесь выбери радар по умолчанию.</p><div class="pick" style="grid-template-columns:repeat(4,1fr);gap:.75rem">'+CONFIG.radars.map(function(r){return '<button class="opt rc'+(o.radar===r?' on':'')+'" data-radar="'+r+'"><div class="iw" style="width:100%">'+radarSvg(r,c)+imgOver('radar/'+(CONFIG.radars.indexOf(r)+1))+'</div><div class="cap">'+r+'</div></button>'}).join('')+'</div>';
   if(step===4)h='<h1>Логотип сервера</h1><p class="hint">Выбери готовый вариант. Свой текст на лого можно заказать в допах на предпоследнем шаге.</p><div class="pick pick4">'+LOGOS.map(function(_,i){return '<button class="opt'+(o.logo===i+1?' on':'')+'" data-logo="'+(i+1)+'"><div class="iw" style="width:100%">'+logoSvg(i,c)+imgOver('logos/'+(i+1))+'</div>'+(i+1)+'</button>'}).join('')+'</div>';
@@ -335,10 +335,10 @@ card.addEventListener('input',function(e){
 card.addEventListener('click',function(e){var a=e.target.closest('a#order');if(a){e.preventDefault();copyText(summary());window.open('https://t.me/share/url?url='+encodeURIComponent(' ')+'&text='+encodeURIComponent(summary()),'_blank','noopener')}});
 function applyPromo(){if(!promoCode){promoErr='Введи промокод';render(1);return}promoBusy=true;promoErr='';render(1);
   fetch('/api/promo?code='+encodeURIComponent(promoCode)+'&total='+total()).then(function(r){return r.json()}).then(function(j){promoBusy=false;
-    if(j&&j.ok){promo={code:j.code,discount:j.discount,final:j.final,label:j.label};promoCode=j.code}else{promo=null;promoErr=j&&j.error==='no_db'?'Промокоды пока недоступны.':j&&j.error==='exhausted'?'Этот промокод уже закончился.':'Такого промокода нет.'}render(1)}).catch(function(){promoBusy=false;promoErr='Нет связи с сервером.';render(1)})}
+    if(j&&j.ok){promo={code:j.code,discount:j.discount,final:j.final,label:j.label,t:total()};promoCode=j.code}else{promo=null;promoErr=j&&j.error==='no_db'?'Промокоды пока недоступны.':j&&j.error==='used'?'Ты уже использовал этот промокод.':j&&j.error==='exhausted'?'Этот промокод уже закончился.':'Такого промокода нет.'}render(1)}).catch(function(){promoBusy=false;promoErr='Нет связи с сервером.';render(1)})}
 function sendOrder(){if(sending)return;sending=true;sendErr='';render(1);
   fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:summary(),contact:o.contact,hp:'',total:total(),promo:(promo&&promo.code===promoCode)?promoCode:''})}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {s:r.status,j:j}})}).then(function(x){sending=false;
-    if(x.j&&x.j.ok){sentId=x.j.id;sentBot=x.j.bot||''}else if(x.j&&x.j.error==='bad_promo'){sendErr='Промокод не подошёл (закончился или введён неверно). Очисти поле промокода или проверь его.';promo=null}else if(x.s===429){sendErr='Слишком много заявок подряд. Подожди несколько минут или напиши мне в Telegram.'}else if(x.s===503){sendErr='Автоматическая отправка ещё не настроена. Воспользуйся запасным способом ниже.'}else{sendErr='Не удалось отправить заявку. Попробуй ещё раз или воспользуйся запасным способом ниже.'}render(1)}).catch(function(){sending=false;sendErr='Нет связи с сервером. Попробуй ещё раз или воспользуйся запасным способом ниже.';render(1)})}
+    if(x.j&&x.j.ok){sentId=x.j.id;sentBot=x.j.bot||''}else if(x.j&&x.j.error==='bad_promo'){sendErr='Промокод не подошёл (закончился или введён неверно). Очисти поле промокода или проверь его.';promo=null}else if(x.j&&x.j.error==='banned'){sendErr='Заявка отклонена. Если это ошибка, напиши мне в Telegram.'}else if(x.j&&x.j.error==='duplicate'){sendErr='Такая заявка уже отправлена. Проверь Telegram или напиши мне.'}else if(x.j&&x.j.error==='empty'){sendErr='Заявка пустая: выбери хотя бы цвет.'}else if(x.s===429){sendErr='Слишком много заявок подряд. Подожди несколько минут или напиши мне в Telegram.'}else if(x.s===503){sendErr='Автоматическая отправка ещё не настроена. Воспользуйся запасным способом ниже.'}else{sendErr='Не удалось отправить заявку. Попробуй ещё раз или воспользуйся запасным способом ниже.'}render(1)}).catch(function(){sending=false;sendErr='Нет связи с сервером. Попробуй ещё раз или воспользуйся запасным способом ниже.';render(1)})}
 card.addEventListener('change',function(e){var t=e.target;if(t.dataset.xon){o.extras[t.dataset.xon]=t.value==='1';render(1);return}if(t.dataset.ef)o.ef[t.dataset.ef]=t.value;});
 // выход: сообщаем родительской странице (если открыто во фрейме) или возвращаемся назад
 function exit(){if(window.parent!==window)window.parent.postMessage({type:'builder-close'},'*');else if(history.length>1)history.back();else location.href='/'}
@@ -357,6 +357,9 @@ function openLb(k){closeLb();var q=k.split(':'),c=CONFIG.weaponCats.filter(funct
   (function tryNext(){if(!ex.length)return;var u=b+'.'+ex.shift(),im=new Image();im.onload=function(){box.style.backgroundImage='url('+u+')';box.textContent=''};im.onerror=tryNext;im.src=u})();
   l.addEventListener('click',function(e){var id=e.target.id;if(id==='lbsel'){var a=o.w[c.id];if(a.indexOf(n)>=0)a.length=0;else{a.length=0;a.push(n)}closeLb();render(1)}else if(id!=='lbi'&&e.target.tagName!=='B')closeLb()})}
 document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('lb'))closeLb();else exit()}});
+/* если клиент вошёл через Telegram: подставляем контакт и показываем, что сборка придёт в бота */
+var me=null;
+fetch('/api/me',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.user){me=j.user;if(!o.contact&&me.username)o.contact='@'+me.username;if(j.promo&&!promoCode){promoCode=j.promo.code;render(1);applyPromo()}else render(1)}}).catch(function(){});
 /* сохранение выбора: если закрыл вкладку, всё остаётся (хранится только в этом браузере) */
 var SK='nw_builder_v1';
 function saveState(){try{if(sentId)localStorage.removeItem(SK);else localStorage.setItem(SK,JSON.stringify({o:o,step:step,maxStep:maxStep,promoCode:promoCode}))}catch(_){}}

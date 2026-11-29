@@ -22,6 +22,16 @@ export async function tgJson(method: string, payload: Record<string, unknown>): 
   return j && j.ok ? j.result : null
 }
 
+// Вызов с кодом ответа (нужен рассылке: 403 значит «бот заблокирован»)
+export async function tgRaw(method: string, payload: Record<string, unknown>): Promise<{ ok: boolean; code: number }> {
+  try {
+    const r = await fetch(tgApi(method), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    return { ok: r.ok, code: r.status }
+  } catch {
+    return { ok: false, code: 0 }
+  }
+}
+
 export async function tgSend(payload: Record<string, unknown>) {
   const r = await fetch(tgApi('sendMessage'), {
     method: 'POST',
@@ -67,6 +77,7 @@ export function keyboard(contact: string, id: string, finished = false) {
       { text: STATUS.x, callback_data: `st:x:${id}` },
     ])
   }
+  rows.push([{ text: '🚫 В чёрный список', callback_data: `bn:${id}` }])
   return { inline_keyboard: rows }
 }
 

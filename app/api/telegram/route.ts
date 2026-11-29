@@ -1,24 +1,27 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server'
 import {
-  dbOn, dbPing, delPromo, delTemp, getFlag, getOrder, getReview, getTemp, listOrders, listPromos, listReviews, once, patchOrder,
-  saveReview, setFlag, setPromo, setTemp,
-  type Order, type OrderStatus,
+  ban, banKeyId, banKeyUser, checkPromoFor, countSubs, createLoginCode, hit, setAcctPromo, dbOn, dbPing, delPromo, delTemp, getFlag, getOrder, getPromo, getReview, getTemp, isBanned, listBans,
+  listOrders, listPromos, listReviews, listSubs, once, patchOrder, saveReview, setFlag, setPromo, setTemp, subscribe, unban, unsubscribe,
+  type Order, type OrderStatus, type Promo,
 } from '@/lib/server/db'
 import {
-  AWAY_TEXT, BUSY_TEXT, CLIENT_MSG, REVIEW_ASK, STATUS, clientKeyboard, isWorkingNow, keyboard, starsKeyboard, tgCall, tgJson,
+  AWAY_TEXT, BUSY_TEXT, CLIENT_MSG, REVIEW_ASK, STATUS, clientKeyboard, isWorkingNow, keyboard, starsKeyboard, tgCall, tgJson, tgRaw,
 } from '@/lib/server/telegram'
 
 // Webhook бота: кнопки статусов, команды владельца (/orders, /stats, /promo…) и переписка с клиентами.
 // Бот работает без базы (кнопки и пересылка), а команды /orders, /stats, промокоды требуют подключённой базы.
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60 // рассылка отправляет сообщения порциями до ~40 секунд
 
 const OPEN: OrderStatus[] = ['n', 'w', 'p']
 const NO_DB = 'База не подключена: добавь Upstash Redis в Vercel (инструкция в README), тогда заработают заявки списком, статистика и промокоды.'
 
 export async function POST(req: Request) {
+  // Секрет вебхука обязателен: без него любой мог бы прислать поддельное «сообщение владельца».
   const secret = process.env.TG_WEBHOOK_SECRET
-  if (secret && req.headers.get('x-telegram-bot-api-secret-token') !== secret) {
+  if (!secret) return NextResponse.json({ ok: false, error: 'no_webhook_secret' }, { status: 503 })
+  if (req.headers.get('x-telegram-bot-api-secret-token') !== secret) {
     return NextResponse.json({ ok: false }, { status: 403 })
   }
   if (!process.env.TG_BOT_TOKEN || !process.env.TG_CHAT_ID) return NextResponse.json({ ok: false }, { status: 503 })
@@ -79,6 +82,61 @@ async function handleCallback(cb: any, owner: string) {
     await setTemp('deliver', id, 3600)
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
     await send(owner, `📦 Заявка №${id}: пришли одним сообщением ссылку на сборку и свой текст (можно файлом). Я отправлю это клиенту и попрошу отзыв.\nОтмена: /cancel`)
+    return
+  }
+
+  // промокоды: включить/выключить и удалить одной кнопкой
+  const pc = data.match(/^p([td]):([A-Za-z0-9_-]{3,20})$/)
+  if (pc) {
+    const code = pc[2]
+    if (pc[1] === 'd') {
+      await delPromo(code)
+      await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: `🗑 Промокод ${code} удалён.` })
+      await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Удалён' })
+      return
+    }
+    const p = await getPromo(code).catch(() => null)
+    if (!p) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Промокод не найден' }))
+    p.off = !p.off
+    await setPromo({ code: p.code, type: p.type, value: p.value, max: p.max, off: p.off })
+    const v = promoView(p)
+    await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: v.text, reply_markup: v.kb })
+    await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: p.off ? 'Выключен' : 'Включён' })
+    return
+  }
+
+  // чёрный список: кнопка под заявкой и «разбанить» из списка
+  if (data.startsWith('bn:')) {
+    const o = dbOn() ? await getOrder(data.slice(3)).catch(() => null) : null
+    if (!o) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Заявки нет в базе' }))
+    const keys = [o.tgId || o.clientChat ? banKeyId((o.tgId || o.clientChat) as string) : '', /^(@|https?:\/\/t\.me\/|t\.me\/)/i.test(o.contact) ? banKeyUser(o.contact) : ''].filter(Boolean)
+    if (!keys.length) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Нечего банить: нет id и ника' }))
+    for (const k of keys) await ban(k)
+    await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'В чёрном списке' })
+    await send(owner, `🚫 В чёрный список: ${keys.map((k) => k.replace(/^id:/, 'id ').replace(/^u:/, '@')).join(', ')}\nСнять: /unban ${keys[0].replace(/^id:/, '').replace(/^u:/, '@')}`)
+    return
+  }
+  if (data.startsWith('ub:')) {
+    await unban(data.slice(3))
+    await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: `✅ Разбанен: ${data.slice(3).replace(/^id:/, 'id ').replace(/^u:/, '@')}` })
+    await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
+    return
+  }
+
+  // рассылка: bc:go (запустить), bc:next (продолжить), bc:no (отмена)
+  if (data.startsWith('bc:')) {
+    await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
+    const op = data.slice(3)
+    if (op === 'no') {
+      await delTemp('bc:draft').catch(() => {})
+      await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: 'Рассылка отменена.' })
+    } else if (op === 'go') {
+      await tgCall('editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } })
+      await bcStart(owner)
+    } else if (op === 'next') {
+      await tgCall('editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } })
+      await bcRun(owner)
+    }
     return
   }
 
@@ -148,12 +206,24 @@ async function handleMessage(m: any, owner: string) {
   if (!chatId) return
   if (chatId === owner) return handleOwner(m, owner)
   if (m.chat?.type !== 'private') return
+  if (dbOn()) {
+    // из чёрного списка бот не отвечает и ничего не пересылает
+    const banned = await isBanned([banKeyId(chatId), m.from?.username ? banKeyUser(m.from.username) : '']).catch(() => false)
+    if (banned) return
+    // заглушён за флуд: молчим 10 минут
+    if (await getTemp(`mute:${chatId}`).catch(() => null)) return
+  }
   return handleClient(m, owner, chatId)
 }
 
 // ----- владелец / группа администраторов -----
 async function handleOwner(m: any, owner: string) {
   const text: string = (m.text || '').trim()
+
+  // 00) ждём рекламное сообщение для рассылки (после /broadcast)
+  if (dbOn() && !m.reply_to_message && !text.startsWith('/')) {
+    if (await getTemp('bc:compose').catch(() => null)) return bcPreview(owner, m)
+  }
 
   // 0) ждём сообщение для выдачи сборки (после кнопки «Отправить сборку клиенту»)
   if (dbOn() && !m.reply_to_message && !text.startsWith('/')) {
@@ -164,9 +234,11 @@ async function handleOwner(m: any, owner: string) {
   // 1) ответ реплаем на сообщение про клиента или на заявку → пересылаем клиенту
   const base: string = m.reply_to_message?.text || ''
   if (m.reply_to_message && !text.startsWith('/')) {
-    let client = (base.match(/клиент: (\d+)/) || [])[1]
+    // Ищем получателя только в первых строках: ниже идёт текст клиента, подделать там «клиент: …» нельзя
+    const top = base.split('\n').slice(0, 3).join('\n')
+    let client = (top.match(/клиент: (\d+)/) || [])[1]
     if (!client && dbOn()) {
-      const id = (base.match(/№([A-Z0-9]+)/) || [])[1]
+      const id = (base.split('\n')[0].match(/№([A-Z0-9]+)/) || [])[1]
       if (id) client = (await getOrder(id).catch(() => null))?.clientChat || ''
     }
     if (!client) {
@@ -185,7 +257,11 @@ async function handleOwner(m: any, owner: string) {
   if (cmd === '/db') return void (await send(owner, await dbPing()))
 
   if (cmd === '/cancel') {
-    if (dbOn()) await delTemp('deliver').catch(() => {})
+    if (dbOn()) {
+      await delTemp('deliver').catch(() => {})
+      await delTemp('bc:compose').catch(() => {})
+      await delTemp('bc:draft').catch(() => {})
+    }
     return void (await send(owner, 'Отменено.'))
   }
 
@@ -194,7 +270,7 @@ async function handleOwner(m: any, owner: string) {
       owner,
       'Команды:\n/orders — открытые заявки\n/order ID — открыть заявку\n/stats — статистика\n' +
         '/promo КОД 10% [макс] — промокод со скидкой в процентах\n/promo КОД 50 [макс] — скидка в рублях\n/promos — список промокодов\n/promo_del КОД — удалить промокод\n' +
-        '/reviews — отзывы клиентов (показать или скрыть на сайте)\n/away — включить или выключить автоответ «не на связи»\n\nГотовую сборку отправляй кнопкой «📦 Отправить сборку клиенту» под заявкой.\nКлиенту отвечай реплаем (Reply) на сообщение о нём или на его заявку.'
+        '/reviews — отзывы клиентов (показать или скрыть на сайте)\n/broadcast — рассылка рекламы подписчикам, /subs — сколько их\n/ban ID или @ник, /unban, /bans — чёрный список\n/away — включить или выключить автоответ «не на связи»\n\nГотовую сборку отправляй кнопкой «📦 Отправить сборку клиенту» под заявкой.\nКлиенту отвечай реплаем (Reply) на сообщение о нём или на его заявку.'
     ))
   }
 
@@ -215,7 +291,40 @@ async function handleOwner(m: any, owner: string) {
   if (cmd === '/promos') {
     const ps = await listPromos()
     if (!ps.length) return void (await send(owner, 'Промокодов нет. Создать: /promo КОД 10%'))
-    return void (await send(owner, '🎟 Промокоды:\n\n' + ps.map((p) => `${p.code} · ${p.type === 'percent' ? p.value + '%' : p.value + ' ₽'} · использован ${p.used}${p.max ? ' из ' + p.max : ''}`).join('\n')))
+    for (const p of ps.slice(0, 20)) {
+      const v = promoView(p)
+      await send(owner, v.text, { reply_markup: v.kb })
+    }
+    return void (await send(owner, 'Новый промокод: /promo КОД 10% [макс] или /promo КОД 50 [макс]'))
+  }
+
+  // чёрный список: /ban 123456789 или /ban @ник (или реплаем на сообщение клиента: /ban)
+  if (cmd === '/ban' || cmd === '/unban') {
+    let arg = args[0] || ''
+    if (!arg && m.reply_to_message?.text) arg = (m.reply_to_message.text.match(/клиент: (\d+)/) || [])[1] || ''
+    if (!arg) return void (await send(owner, `Формат: ${cmd} 123456789 или ${cmd} @ник. Можно ответить реплаем на сообщение клиента.`))
+    const key = /^\d+$/.test(arg) ? banKeyId(arg) : banKeyUser(arg)
+    if (cmd === '/ban') await ban(key)
+    else await unban(key)
+    return void (await send(owner, cmd === '/ban' ? `🚫 В чёрном списке: ${arg}. Бот его игнорирует, а заявки с сайта отклоняются.` : `✅ Разбанен: ${arg}`))
+  }
+  if (cmd === '/bans') {
+    const bs = await listBans()
+    if (!bs.length) return void (await send(owner, 'Чёрный список пуст.'))
+    for (const k of bs.slice(0, 30)) {
+      await send(owner, `🚫 ${k.replace(/^id:/, 'id ').replace(/^u:/, '@')}`, { reply_markup: { inline_keyboard: [[{ text: '✅ Разбанить', callback_data: `ub:${k}` }]] } })
+    }
+    return
+  }
+
+  // рассылка рекламы подписчикам (тем, кто нажал Start)
+  if (cmd === '/subs') return void (await send(owner, `📣 Подписчиков рассылки: ${await countSubs()}`))
+  if (cmd === '/broadcast') {
+    const n = await countSubs()
+    if (!n) return void (await send(owner, 'Пока нет подписчиков: рассылка идёт тем, кто нажал Start в боте.'))
+    await setTemp('bc:compose', '1', 3600)
+    await delTemp('deliver').catch(() => {})
+    return void (await send(owner, `📣 Рассылка для ${n} подписчиков.\nПришли одним сообщением рекламу: текст, фото или видео с подписью. Покажу предпросмотр, и только потом отправлю.\nОтмена: /cancel`))
   }
   if (cmd === '/promo_del') {
     const code = (args[0] || '').toUpperCase()
@@ -237,6 +346,73 @@ async function handleOwner(m: any, owner: string) {
     await setPromo({ code, type, value, max })
     return void (await send(owner, `🎟 Промокод ${code} создан: скидка ${type === 'percent' ? value + '%' : value + ' ₽'}${max ? ', не больше ' + max + ' использований' : ', без ограничения'}.`))
   }
+}
+
+// ----- промокоды с кнопками -----
+function promoView(p: Promo & { used: number }) {
+  const text = `🎟 ${p.code} · ${p.type === 'percent' ? p.value + '%' : p.value + ' ₽'} · использован ${p.used}${p.max ? ' из ' + p.max : ''}\n${p.off ? '⏸ Выключен' : '✅ Работает'}`
+  return {
+    text,
+    kb: { inline_keyboard: [[{ text: p.off ? '▶️ Включить' : '⏸ Выключить', callback_data: `pt:${p.code}` }, { text: '🗑 Удалить', callback_data: `pd:${p.code}` }]] },
+  }
+}
+
+// ----- рассылка -----
+async function bcPreview(owner: string, m: any) {
+  await delTemp('bc:compose').catch(() => {})
+  await setTemp('bc:draft', String(m.message_id), 3600)
+  await send(owner, '👆 Так увидят подписчики. Отправляем?')
+  await tgCall('copyMessage', { chat_id: owner, from_chat_id: owner, message_id: m.message_id })
+  await send(owner, `Отправить ${await countSubs()} подписчикам?`, {
+    reply_markup: { inline_keyboard: [[{ text: '✅ Отправить всем', callback_data: 'bc:go' }, { text: '✖ Отмена', callback_data: 'bc:no' }]] },
+  })
+}
+
+type Job = { mid: number; ids: string[]; pos: number; ok: number; blocked: number; fail: number }
+
+async function bcStart(owner: string) {
+  const mid = Number(await getTemp('bc:draft').catch(() => null))
+  if (!mid) return void (await send(owner, 'Черновика нет, начни заново: /broadcast'))
+  const ids = (await listSubs()).filter((c) => c !== owner)
+  if (!ids.length) return void (await send(owner, 'Подписчиков нет (кроме тебя).'))
+  const job: Job = { mid, ids, pos: 0, ok: 0, blocked: 0, fail: 0 }
+  await setTemp('bc:job', JSON.stringify(job), 7 * 86400)
+  await delTemp('bc:draft').catch(() => {})
+  await bcRun(owner)
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// Шлём порциями ~25 сообщений в секунду (лимит Telegram 30), до 40 секунд за вызов, дальше кнопка «Продолжить»
+async function bcRun(owner: string) {
+  if (await getTemp('bc:lock').catch(() => null)) return void (await send(owner, '⏳ Рассылка уже идёт, подожди минуту.'))
+  const raw = await getTemp('bc:job').catch(() => null)
+  if (!raw) return void (await send(owner, 'Активной рассылки нет.'))
+  const job = JSON.parse(raw) as Job
+  await setTemp('bc:lock', '1', 60)
+  const t0 = Date.now()
+  let slow = false
+  while (job.pos < job.ids.length && Date.now() - t0 < 40000 && !slow) {
+    const batch = job.ids.slice(job.pos, job.pos + 20)
+    const res = await Promise.all(batch.map((id) => tgRaw('copyMessage', { chat_id: id, from_chat_id: owner, message_id: job.mid })))
+    for (let i = 0; i < batch.length; i++) {
+      if (res[i].ok) job.ok++
+      else if (res[i].code === 403 || res[i].code === 400) {
+        job.blocked++ // заблокировал бота или чата нет: убираем из подписчиков
+        await unsubscribe(batch[i]).catch(() => {})
+      } else job.fail++
+      if (res[i].code === 429) slow = true
+    }
+    job.pos += batch.length
+    await sleep(800)
+  }
+  await delTemp('bc:lock').catch(() => {})
+  const done = job.pos >= job.ids.length
+  if (done) await delTemp('bc:job').catch(() => {})
+  else await setTemp('bc:job', JSON.stringify(job), 7 * 86400)
+  const sum = `доставлено ${job.ok}, заблокировали бота ${job.blocked}, ошибок ${job.fail}`
+  if (done) await send(owner, `✅ Рассылка завершена: ${sum}.`)
+  else await send(owner, `📣 Отправлено ${job.pos} из ${job.ids.length} (${sum}).${slow ? ' Telegram притормозил отправку.' : ''}`, { reply_markup: { inline_keyboard: [[{ text: '▶ Продолжить', callback_data: 'bc:next' }]] } })
 }
 
 // ----- выдача сборки и отзывы -----
@@ -342,6 +518,29 @@ async function stats(owner: string) {
   )
 }
 
+// ----- вход на сайт и промокоды клиента -----
+async function issueLoginCode(m: any, chatId: string) {
+  if (!dbOn()) return void (await send(chatId, 'Вход на сайт пока недоступен.'))
+  if (!(await once(`login:${chatId}`, 15))) return
+  const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ').slice(0, 60) || 'Клиент'
+  const ph = await tgJson('getUserProfilePhotos', { user_id: m.from?.id, limit: 1 }).catch(() => null)
+  const photo = ph?.total_count ? '/api/myavatar' : undefined
+  const code = await createLoginCode({ id: chatId, name, username: m.from?.username, photo })
+  await send(chatId, `🔑 Код для входа на сайт: ${code}\n\nОн одноразовый и действует 5 минут. Введи его на nelacostework.me в разделе «Войти». Никому его не показывай.`)
+}
+
+async function clientPromo(chatId: string, code: string) {
+  if (!dbOn()) return void (await send(chatId, 'Промокоды пока недоступны.'))
+  if ((await hit(`pcode:${chatId}`, 600)) > 10) return void (await send(chatId, 'Слишком много попыток. Попробуй через несколько минут.'))
+  const r = await checkPromoFor(code, 1000, chatId).catch(() => null)
+  if (!r || !r.ok) {
+    const why = r && !r.ok && r.error === 'exhausted' ? 'Этот промокод уже закончился.' : r && !r.ok && r.error === 'used' ? 'Ты уже использовал этот промокод.' : 'Такого промокода нет.'
+    return void (await send(chatId, why))
+  }
+  await setAcctPromo(chatId, r.code)
+  await send(chatId, `🎟 Промокод ${r.code} активирован: ${r.label}.\nСкидка применится сама, когда будешь оформлять заказ на сайте. Войди туда командой /login и собери сборку.`)
+}
+
 // ----- клиент -----
 async function handleClient(m: any, owner: string, chatId: string) {
   const who = [m.from?.first_name, m.from?.username ? '@' + m.from.username : ''].filter(Boolean).join(' ') || 'без имени'
@@ -358,18 +557,56 @@ async function handleClient(m: any, owner: string, chatId: string) {
     }
   }
 
+  // отписка от рекламной рассылки
+  if (/^\/stop(@\w+)?$/i.test(text.trim())) {
+    if (dbOn()) await unsubscribe(chatId).catch(() => {})
+    return void (await send(chatId, 'Готово, рекламу больше не присылаю. Сообщения по заказам продолжат приходить. Вернуть рассылку: /start'))
+  }
+
+  // код для входа на сайт: /login или переход по ссылке бота с ?start=login
+  if (/^\/login(@\w+)?$/i.test(text.trim()) || (start && start[1]?.toLowerCase() === 'login')) {
+    if (start && dbOn()) await subscribe(chatId, who).catch(() => {})
+    return issueLoginCode(m, chatId)
+  }
+
+  // промокод клиента: «/promo КОД» или «промокод КОД». Привязывается к аккаунту и применится на сайте сам
+  const pm = text.trim().match(/^(?:\/promo(?:@\w+)?|промокод)\s+([A-Za-z0-9_-]{3,20})$/i)
+  if (pm) return clientPromo(chatId, pm[1])
+
+  // повторные /start чаще раза в 15 секунд игнорируем
+  if (start && !(await once(`start:${chatId}`, 15))) return
+
+  // нажал Start: попадает в список рассылки
+  if (start && dbOn()) await subscribe(chatId, who).catch(() => {})
+
   if (start) {
     const id = start[1]?.toUpperCase()
     if (!id) {
-      return void (await send(chatId, 'Привет! Это бот NELACOSTE WORK. Оформи заявку в конструкторе на сайте, и сборка придёт сюда.\nhttps://www.nelacostework.me/'))
+      return void (await send(chatId, 'Привет! Это бот NELACOSTE WORK. Оформи заявку в конструкторе на сайте, и сборка придёт сюда.\nhttps://www.nelacostework.me/\n\nВход на сайт: /login. Промокод: /promo КОД.\nИногда буду присылать новости и скидки. Отписаться: /stop'))
     }
     let o: Order | null = null
     if (dbOn()) o = await patchOrder(id, { clientChat: chatId }).catch(() => null)
-    await send(chatId, `✅ Заявка №${id} принята. Сюда в этот чат придёт твоя сборка, когда она будет готова. Если есть вопросы, просто напиши сообщением.`)
+    await send(chatId, `✅ Заявка №${id} принята. Сюда в этот чат придёт твоя сборка, когда она будет готова. Если есть вопросы, просто напиши сообщением.\n\nИногда присылаю новости и скидки, отписаться: /stop`)
     const info = o ? `\nК оплате: ${o.final} ₽ · ${STATUS[o.status]}` : ''
     await send(owner, `🔗 Клиент подключился · заявка №${id}\nклиент: ${chatId}\n${who}${info}\n\nОтветь (Reply) на это сообщение файлом, архивом или ссылкой — бот перешлёт всё клиенту.`, {
       reply_markup: clientKeyboard(m.from?.username),
     })
+    return
+  }
+
+  // антиспам: не чаще 1 сообщения в 15 секунд. Остальные не пересылаются тебе.
+  // Если спамят дальше (больше 6 попыток за минуту), клиент заглушается на 10 минут.
+  if (!(await once(`msg:${chatId}`, 15))) {
+    let muted = false
+    if (dbOn()) {
+      const strikes = await hit(`flood:${chatId}`, 60).catch(() => 0)
+      if (strikes > 6) {
+        await setTemp(`mute:${chatId}`, '1', 600).catch(() => {})
+        muted = true
+        if (strikes === 7) await send(chatId, '🚫 Слишком много сообщений. Бот не будет отвечать 10 минут.')
+      }
+    }
+    if (!muted && (await once(`slow:${chatId}`, 15))) await send(chatId, '⏳ Не так быстро: можно писать раз в 15 секунд. Подожди немного и отправь снова.')
     return
   }
 

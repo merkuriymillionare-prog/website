@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { checkPromo, dbOn, saveOrder, usePromo } from '@/lib/server/db'
+import { banKeyId, banKeyUser, checkPromoFor, dbOn, hit, isBanned, markPromoUsed, once, saveOrder, usePromo } from '@/lib/server/db'
+import { readSession } from '@/lib/server/session'
 import { keyboard, tgCall } from '@/lib/server/telegram'
 
 // Приём заявок из конструктора: отправляет текст заявки владельцу в Telegram через бота.
@@ -37,6 +38,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'bad_request' }, { status: 400 })
   }
 
+  // Антиспам. Пустая заявка: нет заголовка конструктора или не выбран цвет
+  if (!/Заказ сборки/.test(text) || /^Цвет:\s*[—-]?\s*$/m.test(text)) {
+    return NextResponse.json({ ok: false, error: 'empty' }, { status: 400 })
+  }
+  const me = readSession(req)
+  if (dbOn()) {
+    try {
+      // чёрный список: по Telegram id (если вошёл через Telegram) и по нику из контакта
+      if (await isBanned([me ? banKeyId(me.id) : '', banKeyUser(contact)])) {
+        return NextResponse.json({ ok: false, error: 'banned' }, { status: 403 })
+      }
+      // точный повтор той же заявки в течение 30 минут
+      const sig = Buffer.from(contact.toLowerCase() + '|' + text).toString('base64').slice(-40)
+      if (!(await once(`dup:${sig}`, 1800))) return NextResponse.json({ ok: false, error: 'duplicate' }, { status: 429 })
+      // не больше 4 заявок в час с одного контакта или аккаунта
+      const who = me ? `t${me.id}` : `c${banKeyUser(contact)}`
+      if ((await hit(`order:${who}`, 3600)) > 4) return NextResponse.json({ ok: false, error: 'too_many' }, { status: 429 })
+    } catch {
+      /* база недоступна: пропускаем эти проверки, остальная защита работает */
+    }
+  }
+
   const ip = (req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim()
   if (limited(ip)) return NextResponse.json({ ok: false, error: 'too_many' }, { status: 429 })
 
@@ -47,7 +70,7 @@ export async function POST(req: Request) {
   if (promoIn) {
     if (!dbOn()) return NextResponse.json({ ok: false, error: 'bad_promo' }, { status: 400 })
     try {
-      const r = await checkPromo(promoIn, total)
+      const r = await checkPromoFor(promoIn, total, me?.id)
       if (!r.ok) return NextResponse.json({ ok: false, error: 'bad_promo' }, { status: 400 })
       discount = r.discount
       promo = r.code
@@ -66,8 +89,11 @@ export async function POST(req: Request) {
   if (dbOn()) {
     try {
       const now = Date.now()
-      await saveOrder({ id, text: `${text}${money}`, contact, total, discount, final, promo: promo || undefined, status: 'n', createdAt: now, updatedAt: now })
-      if (promo) await usePromo(promo)
+      await saveOrder({ id, text: `${text}${money}`, contact, total, discount, final, promo: promo || undefined, status: 'n', createdAt: now, updatedAt: now, tgId: me?.id, clientChat: me?.id })
+      if (promo) {
+        await usePromo(promo)
+        if (me) await markPromoUsed(promo, me.id)
+      }
     } catch (e) {
       console.error('saveOrder failed', e)
       dbNote = `\n\n⚠️ В базу не сохранилось: ${(e as Error).message}`
@@ -76,7 +102,8 @@ export async function POST(req: Request) {
     dbNote = '\n\n⚠️ База не подключена: заявка не сохранена, кнопка «Отправить сборку» работать не будет.'
   }
 
-  const message = `🆕 Новая заявка №${id}\n\n${text}${money}${dbNote}`
+  const login = me ? `\n\n👤 Вошёл через Telegram: ${me.name}${me.username ? ' @' + me.username : ''} · id ${me.id}` : ''
+  const message = `🆕 Новая заявка №${id}\n\n${text}${money}${login}${dbNote}`
   const ok = await tgCall('sendMessage', {
     chat_id: chat,
     text: message,
