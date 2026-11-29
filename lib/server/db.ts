@@ -33,6 +33,8 @@ export type Order = {
   updatedAt: number
   clientChat?: string
   lastRemind?: number
+  reviewId?: string
+  deliveredAt?: number
 }
 
 export async function saveOrder(o: Order) {
@@ -124,4 +126,42 @@ export async function getFlag(key: string) {
 export async function setFlag(key: string, on: boolean) {
   if (on) await cmd(['SET', `flag:${key}`, '1'])
   else await cmd(['DEL', `flag:${key}`])
+}
+
+// ---- отзывы клиентов (из бота) ----
+export type BotReview = {
+  id: string
+  orderId: string
+  chat: string
+  name: string
+  avatar?: string // file_id фото профиля Telegram
+  stars: number
+  text: string
+  shown: boolean // показывать на сайте
+  createdAt: number
+}
+export async function saveReview(r: BotReview) {
+  await cmd(['SET', `review:${r.id}`, JSON.stringify(r)])
+  await cmd(['ZADD', 'reviews', r.createdAt, r.id])
+}
+export async function getReview(id: string): Promise<BotReview | null> {
+  const v = await cmd(['GET', `review:${id}`])
+  return v ? (JSON.parse(v) as BotReview) : null
+}
+export async function listReviews(limit = 100): Promise<BotReview[]> {
+  const ids: string[] = await cmd(['ZREVRANGE', 'reviews', 0, limit - 1])
+  if (!ids || !ids.length) return []
+  const vals: Array<string | null> = await cmd(['MGET', ...ids.map((i) => `review:${i}`)])
+  return vals.filter(Boolean).map((v) => JSON.parse(v as string) as BotReview)
+}
+
+// Временное состояние (ожидание ответа): ключ → строка со сроком жизни
+export async function setTemp(key: string, value: string, seconds: number) {
+  await cmd(['SET', `tmp:${key}`, value, 'EX', seconds])
+}
+export async function getTemp(key: string): Promise<string | null> {
+  return (await cmd(['GET', `tmp:${key}`])) || null
+}
+export async function delTemp(key: string) {
+  await cmd(['DEL', `tmp:${key}`])
 }

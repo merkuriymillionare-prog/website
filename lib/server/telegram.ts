@@ -11,6 +11,17 @@ export async function tgCall(method: string, payload: Record<string, unknown>) {
   return r.ok
 }
 
+// Вызов с разбором ответа (нужен для getFile, getUserProfilePhotos)
+export async function tgJson(method: string, payload: Record<string, unknown>): Promise<any> {
+  const r = await fetch(tgApi(method), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const j = await r.json().catch(() => null)
+  return j && j.ok ? j.result : null
+}
+
 export async function tgSend(payload: Record<string, unknown>) {
   const r = await fetch(tgApi('sendMessage'), {
     method: 'POST',
@@ -45,6 +56,7 @@ export function keyboard(contact: string, id: string, finished = false) {
   const rows: Array<Array<Record<string, string>>> = []
   const url = contactUrl(contact)
   if (url) rows.push([{ text: '✉️ Написать клиенту', url }])
+  rows.push([{ text: '📦 Отправить сборку клиенту', callback_data: `dl:${id}` }])
   if (!finished) {
     rows.push([
       { text: STATUS.w, callback_data: `st:w:${id}` },
@@ -85,3 +97,10 @@ export function isWorkingNow(): boolean {
 
 export const AWAY_TEXT = 'Привет! Сейчас я не на связи, отвечу как буду свободен. Заявка и сообщение сохранены.'
 export const BUSY_TEXT = 'Получил, скоро отвечу.'
+
+// Просьба об отзыве после выдачи сборки
+export const REVIEW_ASK =
+  '⭐ Оцени сборку, пожалуйста: нажми от 1 до 5. Потом можно написать пару слов. Отзыв появится на сайте с твоим именем и аватаркой из Telegram.'
+export const starsKeyboard = (id: string) => ({
+  inline_keyboard: [[1, 2, 3, 4, 5].map((n) => ({ text: '★'.repeat(n), callback_data: `rv:${id}:${n}` }))],
+})
