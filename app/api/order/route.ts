@@ -76,7 +76,8 @@ export async function POST(req: Request) {
       const now = Date.now()
       await saveOrder({ id, text: `${text}${money}`, contact, total, discount, final, promo: promo || undefined, status: 'n', createdAt: now, updatedAt: now })
       if (promo) await usePromo(promo)
-    } catch {
+    } catch (e) {
+      console.error('saveOrder failed', e)
       /* заявка уже у тебя в Telegram; база — дополнение */
     }
   }

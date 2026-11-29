@@ -165,3 +165,16 @@ export async function getTemp(key: string): Promise<string | null> {
 export async function delTemp(key: string) {
   await cmd(['DEL', `tmp:${key}`])
 }
+
+// Проверка базы для команды /db: пишет, читает и возвращает текст ошибки, если что-то не так
+export async function dbPing(): Promise<string> {
+  if (!dbOn()) return 'База не подключена: нет переменных KV_REST_API_URL / KV_REST_API_TOKEN.'
+  try {
+    await cmd(['SET', 'ping', String(Date.now()), 'EX', 60])
+    const v = await cmd(['GET', 'ping'])
+    const n = await cmd(['ZCARD', 'orders'])
+    return v ? `База работает. Заявок в базе: ${n}.` : 'База ответила, но чтение пустое.'
+  } catch (e) {
+    return `Ошибка базы: ${(e as Error).message}`
+  }
+}

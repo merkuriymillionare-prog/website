@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server'
 import {
-  dbOn, delPromo, delTemp, getFlag, getOrder, getReview, getTemp, listOrders, listPromos, listReviews, once, patchOrder,
+  dbOn, dbPing, delPromo, delTemp, getFlag, getOrder, getReview, getTemp, listOrders, listPromos, listReviews, once, patchOrder,
   saveReview, setFlag, setPromo, setTemp,
   type Order, type OrderStatus,
 } from '@/lib/server/db'
@@ -182,6 +182,8 @@ async function handleOwner(m: any, owner: string) {
   const [raw, ...args] = text.split(/\s+/)
   const cmd = raw.split('@')[0].toLowerCase()
 
+  if (cmd === '/db') return void (await send(owner, await dbPing()))
+
   if (cmd === '/cancel') {
     if (dbOn()) await delTemp('deliver').catch(() => {})
     return void (await send(owner, 'Отменено.'))
@@ -243,10 +245,15 @@ const reviewKb = (id: string, shown: boolean) => ({
 })
 
 async function deliver(owner: string, id: string, m: any) {
-  const o = await getOrder(id).catch(() => null)
+  let o: Order | null = null
+  try {
+    o = await getOrder(id)
+  } catch (e) {
+    return void (await send(owner, `Ошибка базы: ${(e as Error).message}. Напиши /db для проверки.`))
+  }
   if (!o) {
     await delTemp('deliver').catch(() => {})
-    return void (await send(owner, `Заявка №${id} не найдена.`))
+    return void (await send(owner, `Заявки №${id} нет в базе. Она оформлена до подключения базы или не сохранилась. Оформи новую и проверь /db.`))
   }
   if (!o.clientChat) {
     await delTemp('deliver').catch(() => {})
