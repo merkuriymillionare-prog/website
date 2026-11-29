@@ -61,8 +61,22 @@ export async function POST(req: Request) {
   let money = ''
   if (promo) money = `\n\n🎟 Промокод ${promo}: −${discount} ₽\n💰 К оплате: ${final} ₽ (было ${total} ₽)`
   else if (total) money = `\n\n💰 К оплате: ${total} ₽`
-  const message = `🆕 Новая заявка №${id}\n\n${text}${money}`
+  // Сначала сохраняем в базу, чтобы в сообщении показать, если сохранение не удалось
+  let dbNote = ''
+  if (dbOn()) {
+    try {
+      const now = Date.now()
+      await saveOrder({ id, text: `${text}${money}`, contact, total, discount, final, promo: promo || undefined, status: 'n', createdAt: now, updatedAt: now })
+      if (promo) await usePromo(promo)
+    } catch (e) {
+      console.error('saveOrder failed', e)
+      dbNote = `\n\n⚠️ В базу не сохранилось: ${(e as Error).message}`
+    }
+  } else {
+    dbNote = '\n\n⚠️ База не подключена: заявка не сохранена, кнопка «Отправить сборку» работать не будет.'
+  }
 
+  const message = `🆕 Новая заявка №${id}\n\n${text}${money}${dbNote}`
   const ok = await tgCall('sendMessage', {
     chat_id: chat,
     text: message,
@@ -71,15 +85,5 @@ export async function POST(req: Request) {
   }).catch(() => false)
   if (!ok) return NextResponse.json({ ok: false, error: 'telegram_failed' }, { status: 502 })
 
-  if (dbOn()) {
-    try {
-      const now = Date.now()
-      await saveOrder({ id, text: `${text}${money}`, contact, total, discount, final, promo: promo || undefined, status: 'n', createdAt: now, updatedAt: now })
-      if (promo) await usePromo(promo)
-    } catch (e) {
-      console.error('saveOrder failed', e)
-      /* заявка уже у тебя в Telegram; база — дополнение */
-    }
-  }
   return NextResponse.json({ ok: true, id, bot: process.env.TG_BOT_USERNAME || '' })
 }
