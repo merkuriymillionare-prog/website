@@ -59,3 +59,29 @@ export function sameOrigin(origin: string | null, host: string | null): boolean 
     return false
   }
 }
+
+// ---- второй фактор: 6-значный код в Telegram владельцу ----
+// Включён сам, если есть TG_BOT_TOKEN и TG_CHAT_ID. Выключить: ADMIN_2FA=off.
+export const twofaEnabled = () => process.env.ADMIN_2FA !== 'off' && Boolean(process.env.TG_BOT_TOKEN && process.env.TG_CHAT_ID)
+
+const h2 = (p: string) => crypto.createHmac('sha256', secret()).update('2fa.' + p).digest('hex')
+
+/** Новый код и «билет» (без базы: код зашит в подпись, срок 5 минут). */
+export function make2fa(now = Date.now()): { code: string; ticket: string } {
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0')
+  const exp = String(now + 5 * 60 * 1000)
+  const nonce = crypto.randomBytes(8).toString('hex')
+  return { code, ticket: `${exp}.${nonce}.${h2(`${exp}.${nonce}.${code}`)}` }
+}
+
+export function nonceOf(ticket: string): string {
+  return ticket.split('.')[1] ?? ''
+}
+
+export function verify2fa(ticket: string, code: string, now = Date.now()): boolean {
+  const [exp, nonce, sig] = ticket.split('.')
+  if (!exp || !nonce || !sig || !/^\d+$/.test(exp) || Number(exp) < now || !/^\d{6}$/.test(code)) return false
+  const good = Buffer.from(h2(`${exp}.${nonce}.${code}`))
+  const got = Buffer.from(sig)
+  return good.length === got.length && crypto.timingSafeEqual(good, got)
+}

@@ -59,6 +59,8 @@ export default function AdminPage() {
   const [mode, setMode] = useState<Mode>('file')
   const [pwd, setPwd] = useState('')
   const [loginErr, setLoginErr] = useState('')
+  const [ticket, setTicket] = useState('')
+  const [code2, setCode2] = useState('')
   const [theme, setTheme] = useState('red')
   const [custom, setCustom] = useState('#ff5a36')
 
@@ -128,8 +130,14 @@ export default function AdminPage() {
   const login = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoginErr('')
-    const r = await call('/api/admin/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pwd }) })
+    const r = await call<{ need2fa?: boolean; ticket?: string }>('/api/admin/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ticket ? { ticket, code: code2 } : { password: pwd }) })
     if (!r.ok) return setLoginErr(r.json.error || 'Не получилось войти.')
+    if (r.json.need2fa) {
+      setTicket(r.json.ticket || '')
+      return
+    }
+    setTicket('')
+    setCode2('')
     setPwd('')
     setAuth('in')
     loadAll()
@@ -326,9 +334,17 @@ export default function AdminPage() {
           <form className="adm-card" onSubmit={login}>
             <h1>Вход в админку</h1>
             <p>NELACOSTE work · управление сборками и отзывами</p>
-            <input className="adm-input" type="password" autoFocus placeholder="Пароль" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" />
+            {ticket ? (
+              <>
+                <p>Код отправлен тебе в Telegram (бот). Действует 5 минут.</p>
+                <input className="adm-input" inputMode="numeric" autoFocus maxLength={6} placeholder="Код из Telegram" value={code2} onChange={(e) => setCode2(e.target.value.replace(/\D/g, ''))} autoComplete="one-time-code" />
+              </>
+            ) : (
+              <input className="adm-input" type="password" autoFocus placeholder="Пароль" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" />
+            )}
             {loginErr && <div className="adm-msg err">{loginErr}</div>}
-            <button className="btn btn-primary" type="submit" disabled={!pwd}>Войти</button>
+            <button className="btn btn-primary" type="submit" disabled={ticket ? code2.length !== 6 : !pwd}>{ticket ? 'Подтвердить' : 'Войти'}</button>
+            {ticket && <button type="button" className="btn" onClick={() => { setTicket(''); setCode2(''); setLoginErr('') }}>Назад</button>}
           </form>
         </div>
       </Shell>

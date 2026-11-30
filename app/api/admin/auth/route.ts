@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { COOKIE, adminConfigured, checkPassword, loginAllowed, loginFailed, loginOk, makeToken, sameOrigin, verifyToken } from '@/lib/server/auth'
+import { COOKIE, adminConfigured, checkPassword, loginAllowed, loginFailed, loginOk, make2fa, makeToken, nonceOf, sameOrigin, twofaEnabled, verify2fa, verifyToken } from '@/lib/server/auth'
+import { dbOn, hit } from '@/lib/server/db'
+import { tgCall } from '@/lib/server/telegram'
 import { storageMode } from '@/lib/server/storage'
 
 export const dynamic = 'force-dynamic'
@@ -10,6 +12,7 @@ const ipOf = (req: NextRequest) => (req.headers.get('x-forwarded-for') ?? 'local
 export async function GET(req: NextRequest) {
   return NextResponse.json({
     configured: adminConfigured(),
+    twofa: twofaEnabled(),
     authed: verifyToken(req.cookies.get(COOKIE)?.value),
     mode: storageMode(),
   })
@@ -21,10 +24,32 @@ export async function POST(req: NextRequest) {
   if (!sameOrigin(req.headers.get('origin'), req.headers.get('host'))) return NextResponse.json({ error: 'Отклонено.' }, { status: 403 })
   const ip = ipOf(req)
   if (!loginAllowed(ip)) return NextResponse.json({ error: 'Слишком много попыток. Подожди 10 минут.' }, { status: 429 })
-  const body = (await req.json().catch(() => ({}))) as { password?: unknown }
-  if (typeof body.password !== 'string' || !checkPassword(body.password)) {
-    loginFailed(ip)
-    return NextResponse.json({ error: 'Неверный пароль.' }, { status: 401 })
+  const body = (await req.json().catch(() => ({}))) as { password?: unknown; ticket?: unknown; code?: unknown }
+
+  if (twofaEnabled() && typeof body.ticket === 'string') {
+    // шаг 2: код из Telegram
+    const ticket = body.ticket
+    let tooMany = false
+    if (dbOn()) tooMany = (await hit(`adm2fa:${nonceOf(ticket)}`, 300).catch(() => 0)) > 5
+    if (tooMany || typeof body.code !== 'string' || !verify2fa(ticket, body.code.trim())) {
+      loginFailed(ip)
+      return NextResponse.json({ error: tooMany ? 'Слишком много попыток. Начни вход заново.' : 'Неверный или просроченный код.' }, { status: 401 })
+    }
+  } else {
+    // шаг 1: пароль
+    if (typeof body.password !== 'string' || !checkPassword(body.password)) {
+      loginFailed(ip)
+      return NextResponse.json({ error: 'Неверный пароль.' }, { status: 401 })
+    }
+    if (twofaEnabled()) {
+      const { code, ticket } = make2fa()
+      const sent = await tgCall('sendMessage', {
+        chat_id: process.env.TG_CHAT_ID,
+        text: `🔐 Код входа в админку: ${code}\nДействует 5 минут. Если это не ты, никому его не говори и смени ADMIN_PASSWORD.\nIP: ${ip}`,
+      }).catch(() => null)
+      if (!sent) return NextResponse.json({ error: 'Не удалось отправить код в Telegram. Проверь TG_BOT_TOKEN/TG_CHAT_ID или поставь ADMIN_2FA=off.' }, { status: 502 })
+      return NextResponse.json({ need2fa: true, ticket })
+    }
   }
   loginOk(ip)
   const res = NextResponse.json({ ok: true })

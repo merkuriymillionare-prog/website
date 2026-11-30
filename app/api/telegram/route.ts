@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server'
 import {
   ban, banKeyId, banKeyUser, checkPromoFor, countSubs, createLoginCode, hit, setAcctPromo, dbOn, dbPing, delPromo, delTemp, getFlag, getOrder, getPromo, getReview, getTemp, isBanned, listBans,
-  listOrders, listPromos, listReviews, listSubs, once, patchOrder, saveReview, setFlag, setPromo, setTemp, subscribe, unban, unsubscribe,
+  listOrders, listUserOrders, listPromos, listReviews, listSubs, once, patchOrder, saveReview, setFlag, setPromo, setTemp, subscribe, unban, unsubscribe,
   type Order, type OrderStatus, type Promo,
 } from '@/lib/server/db'
 import {
@@ -33,6 +33,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false }, { status: 400 })
   }
   const owner = String(process.env.TG_CHAT_ID)
+  await ensureCommands(owner, false)
   try {
     if (upd?.message) await handleMessage(upd.message, owner)
     else if (upd?.callback_query) await handleCallback(upd.callback_query, owner)
@@ -40,6 +41,38 @@ export async function POST(req: Request) {
     console.error('telegram webhook error', e)
   }
   return NextResponse.json({ ok: true })
+}
+
+// Меню команд (кнопка «Меню» рядом с полем ввода). Ставится само раз в сутки, вручную: /setup
+const CLIENT_CMDS = [
+  { command: 'start', description: 'Начать' },
+  { command: 'menu', description: 'Меню' },
+  { command: 'myorders', description: 'Мои заказы' },
+  { command: 'login', description: 'Код для входа на сайт' },
+  { command: 'promo', description: 'Ввести промокод' },
+  { command: 'stop', description: 'Отключить рекламу' },
+]
+const OWNER_CMDS = [
+  { command: 'orders', description: 'Открытые заявки' },
+  { command: 'stats', description: 'Статистика' },
+  { command: 'promos', description: 'Промокоды кнопками' },
+  { command: 'reviews', description: 'Отзывы' },
+  { command: 'broadcast', description: 'Рассылка рекламы' },
+  { command: 'subs', description: 'Сколько подписчиков' },
+  { command: 'bans', description: 'Чёрный список' },
+  { command: 'away', description: 'Автоответ «не на связи»' },
+  { command: 'db', description: 'Проверить базу' },
+  { command: 'help', description: 'Справка' },
+]
+async function ensureCommands(owner: string, force: boolean) {
+  try {
+    if (!force && !(await once('cmds:v1', 86400))) return
+    await tgCall('setMyCommands', { commands: CLIENT_CMDS })
+    await tgCall('setMyCommands', { commands: [...OWNER_CMDS, ...CLIENT_CMDS], scope: { type: 'chat', chat_id: owner } })
+    await tgCall('setChatMenuButton', { menu_button: { type: 'commands' } })
+  } catch {
+    /* не критично */
+  }
 }
 
 const send = (chat: string, text: string, extra: Record<string, any> = {}) => {
@@ -59,6 +92,7 @@ async function handleCallback(cb: any, owner: string) {
   const chatId = String(cb.message?.chat?.id ?? '')
   const data0 = String(cb.data || '')
   if (data0.startsWith('rv:')) return clientRate(cb, chatId, data0)
+  if (data0.startsWith('cm:')) return clientMenuCb(cb, chatId, data0)
   if (chatId !== owner) {
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Нет доступа' })
     return
@@ -254,6 +288,10 @@ async function handleOwner(m: any, owner: string) {
   const [raw, ...args] = text.split(/\s+/)
   const cmd = raw.split('@')[0].toLowerCase()
 
+  if (cmd === '/setup') {
+    await ensureCommands(owner, true)
+    return void (await send(owner, '✅ Меню команд обновлено. Закрой и открой чат с ботом, если не видно: кнопка «Меню» слева от поля ввода.'))
+  }
   if (cmd === '/db') return void (await send(owner, await dbPing()))
 
   if (cmd === '/cancel') {
@@ -519,6 +557,40 @@ async function stats(owner: string) {
 }
 
 // ----- вход на сайт и промокоды клиента -----
+const MENU_TEXT = '📋 Меню NELACOSTE WORK\n\nМои заказы и их статус, код для входа на сайт, промокод, конструктор сборки и связь с мастером. Команды: /myorders · /login · /promo КОД · /stop'
+
+function clientMenu() {
+  const site = (process.env.SITE_URL || 'https://www.nelacostework.me').replace(/\/$/, '')
+  return {
+    inline_keyboard: [
+      [{ text: '📦 Мои заказы', callback_data: 'cm:orders' }, { text: '🔑 Код для входа', callback_data: 'cm:login' }],
+      [{ text: '🎟 Промокод', callback_data: 'cm:promo' }, { text: '🛠 Конструктор', url: `${site}/builder/` }],
+      [{ text: '✍️ Написать мастеру', callback_data: 'cm:write' }, { text: '🔕 Отписаться', callback_data: 'cm:stop' }],
+    ],
+  }
+}
+
+async function myOrders(chatId: string) {
+  if (!dbOn()) return void (await send(chatId, 'Список заказов пока недоступен.'))
+  const list = await listUserOrders(chatId, 10).catch(() => [])
+  if (!list.length) return void (await send(chatId, 'Заказов пока нет. Собери сборку в конструкторе: https://www.nelacostework.me/builder/\nЕсли ты уже заказывал без входа, напиши мастеру, он привяжет заказ.'))
+  const lines = list.map((o) => `${STATUS[o.status]} · №${o.id} · ${o.final} ₽ · ${ago(o.createdAt)} назад`)
+  await send(chatId, `📦 Твои заказы:\n\n${lines.join('\n')}\n\nВопрос по заказу: просто напиши сообщением.`, { reply_markup: clientMenu() })
+}
+
+async function clientMenuCb(cb: any, chatId: string, data: string) {
+  await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
+  const act = data.slice(3)
+  if (act === 'orders') return myOrders(chatId)
+  if (act === 'login') return issueLoginCode({ from: cb.from }, chatId)
+  if (act === 'promo') return void (await send(chatId, 'Отправь промокод так: /promo КОД\nОн привяжется к твоему аккаунту и применится на сайте сам.'))
+  if (act === 'write') return void (await send(chatId, 'Напиши сообщением, что нужно, и я передам мастеру. Можно прикрепить фото или файл. (Не чаще раза в 15 секунд.)'))
+  if (act === 'stop') {
+    if (dbOn()) await unsubscribe(chatId).catch(() => {})
+    return void (await send(chatId, 'Готово, рекламу больше не присылаю. Вернуть: /start'))
+  }
+}
+
 async function issueLoginCode(m: any, chatId: string) {
   if (!dbOn()) return void (await send(chatId, 'Вход на сайт пока недоступен.'))
   if (!(await once(`login:${chatId}`, 15))) return
@@ -569,6 +641,10 @@ async function handleClient(m: any, owner: string, chatId: string) {
     return issueLoginCode(m, chatId)
   }
 
+  // меню и справка для всех клиентов
+  if (/^\/(menu|help|меню)(@\w+)?$/i.test(text.trim())) return void (await send(chatId, MENU_TEXT, { reply_markup: clientMenu() }))
+  if (/^\/(myorders|orders|status)(@\w+)?$/i.test(text.trim())) return myOrders(chatId)
+
   // промокод клиента: «/promo КОД» или «промокод КОД». Привязывается к аккаунту и применится на сайте сам
   const pm = text.trim().match(/^(?:\/promo(?:@\w+)?|промокод)\s+([A-Za-z0-9_-]{3,20})$/i)
   if (pm) return clientPromo(chatId, pm[1])
@@ -582,7 +658,7 @@ async function handleClient(m: any, owner: string, chatId: string) {
   if (start) {
     const id = start[1]?.toUpperCase()
     if (!id) {
-      return void (await send(chatId, 'Привет! Это бот NELACOSTE WORK. Оформи заявку в конструкторе на сайте, и сборка придёт сюда.\nhttps://www.nelacostework.me/\n\nВход на сайт: /login. Промокод: /promo КОД.\nИногда буду присылать новости и скидки. Отписаться: /stop'))
+      return void (await send(chatId, 'Привет! Это бот NELACOSTE WORK. Оформи заявку в конструкторе на сайте, и сборка придёт сюда.\nhttps://www.nelacostework.me/\n\nВход на сайт: /login. Промокод: /promo КОД.\nИногда буду присылать новости и скидки. Отписаться: /stop', { reply_markup: clientMenu() }))
     }
     let o: Order | null = null
     if (dbOn()) o = await patchOrder(id, { clientChat: chatId }).catch(() => null)

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { banKeyId, banKeyUser, checkPromoFor, dbOn, hit, isBanned, markPromoUsed, once, saveOrder, usePromo } from '@/lib/server/db'
+import { fixTotalLine, priceFromText } from '@/lib/server/pricing'
 import { readSession } from '@/lib/server/session'
 import { keyboard, tgCall } from '@/lib/server/telegram'
 
@@ -31,12 +32,16 @@ export async function POST(req: Request) {
   }
   if (body.hp) return NextResponse.json({ ok: true, id: '0000', bot: '' }) // ловушка для ботов: тихо игнорируем
 
-  const text = typeof body.text === 'string' ? body.text.trim() : ''
+  let text = typeof body.text === 'string' ? body.text.trim() : ''
   const contact = typeof body.contact === 'string' ? body.contact.trim() : ''
-  const total = Math.max(0, Math.min(100000, Math.round(Number(body.total) || 0)))
+  const clientTotal = Math.max(0, Math.min(100000, Math.round(Number(body.total) || 0)))
   if (text.length < 20 || text.length > 3500 || contact.length < 3 || contact.length > 200) {
     return NextResponse.json({ ok: false, error: 'bad_request' }, { status: 400 })
   }
+
+  // Цену считает сервер по выбранным допам; число из браузера только сверяем
+  const total = priceFromText(text).total
+  text = fixTotalLine(text, total)
 
   // Антиспам. Пустая заявка: нет заголовка конструктора или не выбран цвет
   if (!/Заказ сборки/.test(text) || /^Цвет:\s*[—-]?\s*$/m.test(text)) {
@@ -85,7 +90,7 @@ export async function POST(req: Request) {
   if (promo) money = `\n\n🎟 Промокод ${promo}: −${discount} ₽\n💰 К оплате: ${final} ₽ (было ${total} ₽)`
   else if (total) money = `\n\n💰 К оплате: ${total} ₽`
   // Сначала сохраняем в базу, чтобы в сообщении показать, если сохранение не удалось
-  let dbNote = ''
+  let dbNote = clientTotal && clientTotal !== total ? `\n\n⚠️ Цена в браузере была ${clientTotal} ₽, пересчитано сервером: ${total} ₽` : ''
   if (dbOn()) {
     try {
       const now = Date.now()
