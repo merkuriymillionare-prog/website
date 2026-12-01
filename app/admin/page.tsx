@@ -173,7 +173,7 @@ export default function AdminPage() {
   const save = useCallback(async () => {
     if (saving) return
     if (mode === 'readonly') return say('err', 'Сохранение выключено: подключи GitHub (см. README → «Админка»).')
-    if (anyProblem) return say('err', 'Исправь отмеченные ⚠ ошибки, потом сохраняй.')
+    if (anyProblem) return say('err', 'Исправь отмеченные ошибки, потом сохраняй.')
     setSaving(true)
     try {
       if (tab === 'builds') {
@@ -401,7 +401,7 @@ export default function AdminPage() {
                     <b>{b.title || 'Без названия'}</b>
                     <small>{b.price === null ? 'Бесплатно' : `${b.price} ₽`} · ⬇ {b.downloads}</small>
                   </div>
-                  {bProblems[i]?.length > 0 && <span className="adm-warn" title={bProblems[i].join('\n')}>⚠</span>}
+                  {bProblems[i]?.length > 0 && <span className="adm-warn" title={bProblems[i].join('\n')}>!</span>}
                   <div className="adm-item-btns" onClick={(e) => e.stopPropagation()}>
                     <button title="Выше" onClick={() => move(builds, setBuilds, i, -1, setSelB)}>↑</button>
                     <button title="Ниже" onClick={() => move(builds, setBuilds, i, 1, setSelB)}>↓</button>
@@ -416,7 +416,7 @@ export default function AdminPage() {
             <main className="adm-main">
               <section className="adm-form">
                 <h2>Сборка</h2>
-                {bProblems[selB]?.length > 0 && <div className="adm-msg err">⚠ {bProblems[selB].join(' · ')}</div>}
+                {bProblems[selB]?.length > 0 && <div className="adm-msg err">{bProblems[selB].join(' · ')}</div>}
 
                 <div className="adm-grid2">
                   <label className="adm-field">
@@ -540,7 +540,7 @@ export default function AdminPage() {
                 <div key={i} className={`adm-item${i === selR ? ' on' : ''}`} onClick={() => setSelR(i)}>
                   <div className="adm-thumb round">{r.avatar ? <img src={r.avatar} alt="" loading="lazy" /> : <span className="init">{(r.name || '?').charAt(0).toUpperCase()}</span>}</div>
                   <div className="adm-item-t"><b>{r.name || 'Без имени'}</b><small>{r.text.slice(0, 40) || '—'}</small></div>
-                  {rProblems[i]?.length > 0 && <span className="adm-warn" title={rProblems[i].join('\n')}>⚠</span>}
+                  {rProblems[i]?.length > 0 && <span className="adm-warn" title={rProblems[i].join('\n')}>!</span>}
                   <div className="adm-item-btns" onClick={(e) => e.stopPropagation()}>
                     <button title="Выше" onClick={() => move(reviews, setReviews, i, -1, setSelR)}>↑</button>
                     <button title="Ниже" onClick={() => move(reviews, setReviews, i, 1, setSelR)}>↓</button>
@@ -555,7 +555,7 @@ export default function AdminPage() {
             <main className="adm-main">
               <section className="adm-form">
                 <h2>Отзыв</h2>
-                {rProblems[selR]?.length > 0 && <div className="adm-msg err">⚠ {rProblems[selR].join(' · ')}</div>}
+                {rProblems[selR]?.length > 0 && <div className="adm-msg err">{rProblems[selR].join(' · ')}</div>}
                 <div className="adm-field">
                   <span>Аватарка <small>квадрат; сам обрежется по центру до 256 px</small></span>
                   <div className="adm-avatar-row">

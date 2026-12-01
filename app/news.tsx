@@ -75,7 +75,7 @@ function Card({ p, onChange }: { p: Post; onChange: (p: Post) => void }) {
         <img src="/brand/avatar.jpg" alt="" />
         <div>
           <b>NELACOSTE WORK</b>
-          <small>{p.pinned && '📌 Закреплено · '}{when(p.createdAt)}</small>
+          <small>{p.pinned && 'Закреплено · '}{when(p.createdAt)}</small>
         </div>
       </header>
       {p.text && <p className="u-post-text"><Linkify text={p.text} /></p>}
@@ -85,7 +85,7 @@ function Card({ p, onChange }: { p: Post; onChange: (p: Post) => void }) {
         <button className={`u-like${p.liked ? ' on' : ''}`} onClick={like} aria-pressed={p.liked} aria-label="Нравится">
           <span>{p.liked ? '♥' : '♡'}</span> {num(p.likes)}
         </button>
-        <span className="u-views" title="Просмотры">👁 {num(p.views)}</span>
+        <span className="u-views">{num(p.views)} просм.</span>
       </footer>
     </article>
   )
@@ -102,7 +102,7 @@ export default function News() {
   return (
     <div className="u-wrap u-page">
       <h1 className="u-page-title">Новости</h1>
-      <p className="u-page-sub">Анонсы новых сборок, акции и обновления. Ставь ♥, чтобы не потерять.</p>
+      <p className="u-page-sub">Новые сборки, акции и обновления.</p>
       <div className="u-feed">
         {posts === null && <p className="u-feed-empty">Загрузка…</p>}
         {posts?.length === 0 && <p className="u-feed-empty">Пока тут тихо. Скоро появятся первые новости.</p>}

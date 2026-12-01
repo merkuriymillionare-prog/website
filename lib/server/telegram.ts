@@ -56,18 +56,18 @@ export function contactUrl(contact: string): string | null {
 
 export const STATUS: Record<string, string> = {
   n: '🆕 Новая',
-  w: '🔧 В работе',
-  p: '💰 Оплачено',
-  d: '✅ Готово',
-  x: '❌ Отклонено',
+  w: 'В работе',
+  p: 'Оплачено',
+  d: 'Готово',
+  x: 'Отклонено',
 }
 
 export function keyboard(contact: string, id: string, finished = false) {
   const rows: Array<Array<Record<string, string>>> = []
   const url = contactUrl(contact)
-  if (url) rows.push([{ text: '✉️ Написать клиенту', url }])
-  rows.push([{ text: '📦 Отправить сборку клиенту', callback_data: `dl:${id}` }])
-  if (!finished) rows.push([{ text: '💫 Запросить оплату Stars', callback_data: `pay:${id}` }])
+  if (url) rows.push([{ text: 'Написать клиенту', url }])
+  rows.push([{ text: 'Отправить сборку клиенту', callback_data: `dl:${id}` }])
+  if (!finished) rows.push([{ text: 'Запросить оплату Stars', callback_data: `pay:${id}` }])
   if (!finished) {
     rows.push([
       { text: STATUS.w, callback_data: `st:w:${id}` },
@@ -78,21 +78,21 @@ export function keyboard(contact: string, id: string, finished = false) {
       { text: STATUS.x, callback_data: `st:x:${id}` },
     ])
   }
-  rows.push([{ text: '🚫 В чёрный список', callback_data: `bn:${id}` }])
+  rows.push([{ text: 'В чёрный список', callback_data: `bn:${id}` }])
   return { inline_keyboard: rows }
 }
 
 // Готовые сообщения клиенту (кнопки под сообщением «Клиент подключился»)
 export const CLIENT_MSG: Record<string, string> = {
-  p: '💰 Оплата получена, спасибо! Начинаю собирать твою сборку.',
-  w: '🔧 Твоя заявка в работе. Как будет готово, пришлю сюда.',
-  d: '✅ Сборка готова! Файлы и инструкция выше. Если что-то не так, напиши сюда.',
-  x: '❌ Заявка отменена. Если это ошибка или нужны уточнения, напиши сюда.',
+  p: 'Оплата получена, спасибо! Начинаю собирать твою сборку.',
+  w: 'Твоя заявка в работе. Как будет готово, пришлю сюда.',
+  d: 'Сборка готова! Файлы и инструкция выше. Если что-то не так, напиши сюда.',
+  x: 'Заявка отменена. Если это ошибка или нужны уточнения, напиши сюда.',
 }
 
 export function clientKeyboard(username?: string) {
   const rows: Array<Array<Record<string, string>>> = []
-  if (username) rows.push([{ text: '✉️ Открыть чат клиента', url: `https://t.me/${username}` }])
+  if (username) rows.push([{ text: 'Открыть чат клиента', url: `https://t.me/${username}` }])
   return { inline_keyboard: rows }
 }
 
@@ -112,7 +112,7 @@ export const BUSY_TEXT = 'Получил, скоро отвечу.'
 
 // Просьба об отзыве после выдачи сборки
 export const REVIEW_ASK =
-  '⭐ Оцени сборку, пожалуйста: нажми от 1 до 5. Потом можно написать пару слов. Отзыв появится на сайте с твоим именем и аватаркой из Telegram.'
+  'Оцени сборку, пожалуйста: нажми от 1 до 5. Потом можно написать пару слов. Отзыв появится на сайте с твоим именем и аватаркой из Telegram.'
 export const starsKeyboard = (id: string) => ({
   inline_keyboard: [[1, 2, 3, 4, 5].map((n) => ({ text: '★'.repeat(n), callback_data: `rv:${id}:${n}` }))],
 })

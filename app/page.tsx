@@ -17,7 +17,7 @@ const VK = 'https://vk.ru/nelacostework'
 type View = 'home' | 'news' | 'builds' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews' | 'account'
 type Me = { id: string; name: string; username?: string; photo?: string }
 type MyOrder = { id: string; status: string; final: number; createdAt: number }
-const ORDER_STATUS: Record<string, string> = { n: '🆕 Новая', w: '🔧 В работе', p: '💰 Оплачена', d: '✅ Готова', x: '❌ Отклонена' }
+const ORDER_STATUS: Record<string, string> = { n: 'Новая', w: 'В работе', p: 'Оплачена', d: 'Готова', x: 'Отклонена' }
 const NAV: [View, string][] = [
   ['home', 'Главная'],
   ['news', 'Новости'],
@@ -29,40 +29,42 @@ const NAV: [View, string][] = [
   ['reviews', 'Отзывы'],
 ]
 const STEPS_BUY: { h: string; p: string; to?: View; builder?: boolean }[] = [
-  { h: 'Сборка на заказ', p: 'Собери свою сборку в конструкторе на весь экран — цвет, худ, радар, лого, графика.', builder: true },
-  { h: 'Готовая сборка', p: 'Выбираешь в каталоге, оплачиваешь — получаешь ссылку и всё для установки.', to: 'builds' as View },
-  { h: 'RADMIR-HUDLoader', p: 'Разовая оплата 1200 ₽: лоадер, приватные PNG/PSD, обучение с нуля.', to: 'hud' as View },
-  { h: 'Приват-канал', p: 'Доступ ко всем платным сборкам сразу и новые HUD’ы по мере выхода.' },
+  { h: 'Сборка на заказ', p: 'Собираешь под себя в конструкторе: цвет, худ, радар, лого, графика.', builder: true },
+  { h: 'Готовая сборка', p: 'Берёшь из каталога, платишь и получаешь ссылку с инструкцией.', to: 'builds' as View },
+  { h: 'RADMIR-HUDLoader', p: 'Разовая оплата 1200 ₽. Лоадер, приватные PNG/PSD и обучение с нуля.', to: 'hud' as View },
+  { h: 'Приват-канал', p: 'Все платные сборки сразу и новые HUD’ы, как только они выходят.' },
 ]
 const PRICES = [
   { name: "Сборка SAMP HUD's", note: 'готовый конфиг', val: '300–450 ₽' },
-  { name: 'HUD на заказ', note: 'один HUD под задачу', val: '150 ₽' },
+  { name: 'HUD на заказ', note: 'только худ и интерфейсы, без графики · допы +150 ₽', val: '150 ₽' },
   { name: 'Фикс PNG', note: 'починка после обновления', val: '100 ₽' },
   { name: 'RADMIR-HUDLoader', note: 'разовая оплата · без подписки', val: '1 200 ₽', hot: true },
   { name: 'Приват-канал', note: 'все платные сборки сразу', val: 'по запросу' },
 ]
 const FAQ: [string, string][] = [
-  ['Сколько стоит сборка на заказ?', 'Базовая сборка 350 ₽, каждый доп (замена оружия, свой логотип, киоск и т.д.) +150 ₽. Итог ты видишь в конструкторе до отправки заявки.'],
-  ['Как я получу сборку?', 'После заявки нажми «Получить сборку в Telegram» и «Запустить» в боте. Когда сборка готова, бот пришлёт ссылку и инструкцию прямо туда.'],
-  ['Как оплатить?', 'Я напишу тебе по контакту из заявки и подтвержу цену и способ оплаты. До оплаты ничего платить не нужно.'],
-  ['Сколько ждать?', 'Обычно от нескольких часов до суток. Статус меняется в боте: «в работе», «оплачено», «готово».'],
-  ['Как установить сборку?', 'Раздел «Установка» на сайте: пошаговая инструкция. Если не получилось, напиши в бота, помогу.'],
-  ['Сборка вылетает после обновления игры', 'Напиши в Telegram, фикс PNG стоит 100 ₽ и делается быстро.'],
-  ['Можно получить скидку?', 'Да, в конструкторе на последнем шаге есть поле для промокода. Коды я публикую в канале.'],
+  ['Сколько стоит сборка на заказ?', 'Сборка на заказ стоит 350 ₽, каждый доп (замена оружия, свой логотип, киоск и т.д.) +150 ₽. Только HUD без графики и плагинов стоит 150 ₽, допы-интерфейсы тоже по 150 ₽. Итоговую цену видно в конструкторе до отправки заявки.'],
+  ['Как я получу сборку?', 'После отправки заявки конструктор сам откроет бота, там нужно нажать «Запустить». Когда сборка будет готова, бот пришлёт ссылку и инструкцию в этот же чат.'],
+  ['Как оплатить?', 'Я напишу тебе по контакту из заявки, и мы согласуем способ оплаты. Можно заплатить звёздами Telegram прямо в боте. Пока не договорились, платить ничего не нужно.'],
+  ['Сколько ждать?', 'Обычно от пары часов до суток. Статус меняется в боте: «в работе», «оплачено», «готово».'],
+  ['Как установить сборку?', 'Всё по шагам в разделе «Установка». Если не получилось, напиши в бота, помогу.'],
+  ['Сборка вылетает после обновления игры', 'Напиши в Telegram. Фикс PNG стоит 100 ₽ и делается быстро.'],
+  ['Можно получить скидку?', 'Да, на последнем шаге конструктора есть поле для промокода. Коды я выкладываю в канале.'],
 ]
 const WHY = [
-  { h: 'Без лимитов', p: 'Делай сколько угодно HUD’ов — хоть под разные сервера.' },
-  { h: 'Свои исходники', p: 'Отдаю приватные PNG и PSD — редактируешь как хочешь.' },
-  { h: 'На связи', p: 'В Telegram отвечаю в течение часа, помогу с установкой.' },
-  { h: 'Обучение с нуля', p: 'Покажу весь процесс от установки до готового HUD’а.' },
-  { h: 'Слежу за обновлениями', p: 'Если после патча лоадер ломается — чиню и выкладываю фикс.' },
-  { h: 'Честная цена', p: '1200 ₽ один раз — без подписок и доплат.' },
+  { h: 'Без лимитов', p: 'Делай сколько угодно HUD’ов, хоть под разные сервера.' },
+  { h: 'Свои исходники', p: 'Отдаю приватные PNG и PSD, правь как хочешь.' },
+  { h: 'На связи', p: 'В Telegram обычно отвечаю в течение часа и помогаю с установкой.' },
+  { h: 'Обучение с нуля', p: 'Покажу весь путь от установки до готового HUD’а.' },
+  { h: 'Чиню после патчей', p: 'Если после патча лоадер ломается, я его чиню и выкладываю фикс.' },
+  { h: 'Цена без сюрпризов', p: '1200 ₽ один раз, без подписок и доплат.' },
 ]
 
 export default function Page() {
   const [view, setView] = useState<View>('home')
   const [menu, setMenu] = useState(false)
   const [builderOpen, setBuilderOpen] = useState(false)
+  const [builderMode, setBuilderMode] = useState<'full' | 'hud'>('full')
+  const openBuilder = (m: 'full' | 'hud' = 'full') => { setBuilderMode(m); setBuilderOpen(true) }
   const builderRef = useRef<HTMLDivElement>(null)
   const [builds, setBuilds] = useState<Build[]>(BUNDLED_BUILDS)
   const [reviews, setReviews] = useState<Review[]>(BUNDLED_REVIEWS)
@@ -314,7 +316,7 @@ export default function Page() {
               <div className="u-wrap u-hero-text">
                 <small>RADMIR RP / HASSLE RP</small>
                 <h1>Сборки и HUD’ы для CRMP</h1>
-                <p>Готовые сборки — скачал и играешь. Или собираю под тебя: твой цвет, радар, логотип и графика. RADMIR-HUDLoader снимает лимиты на HUD’ы.</p>
+                <p>Готовые сборки: скачал и играешь. Или соберу под тебя: твой цвет, радар, логотип и графика. RADMIR-HUDLoader снимает лимиты на HUD’ы.</p>
                 <div className="u-cta">
                   <button className="u-btn big" onClick={() => setBuilderOpen(true)}>Заказать сборку</button>
                   <button className="u-btn big line" onClick={() => go('builds')}>Смотреть каталог</button>
@@ -338,14 +340,14 @@ export default function Page() {
 
               <div className="u-panel">
                 <h2>Как заказать</h2>
-                <p className="u-lead">Четыре способа, пиши в Telegram или VK — отвечаю обычно в течение часа.</p>
+                <p className="u-lead">Есть четыре варианта. Пиши в Telegram или VK, обычно отвечаю в течение часа.</p>
                 <div className="u-grid4">
                   {STEPS_BUY.map((s, i) => (
                     <div className="u-card" key={s.h}>
                       <div className="n">{i + 1}</div>
                       <h4>{s.h}</h4>
                       <p>{s.p}</p>
-                      {s.builder ? <a className="more" href="#" onClick={(e) => { e.preventDefault(); setBuilderOpen(true) }}>Открыть конструктор →</a> : s.to ? <a className="more" href={`#${s.to}`} onClick={(e) => { e.preventDefault(); go(s.to!) }}>Открыть →</a> : <a className="more" href={TG} target="_blank" rel="noopener noreferrer">Написать →</a>}
+                      {s.builder ? <span style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 8 }}><a className="more" style={{ margin: 0, padding: 0 }} href="#" onClick={(e) => { e.preventDefault(); openBuilder('full') }}>Сборка →</a><a className="more" style={{ margin: 0, padding: 0 }} href="#" onClick={(e) => { e.preventDefault(); openBuilder('hud') }}>Только HUD →</a></span> : s.to ? <a className="more" href={`#${s.to}`} onClick={(e) => { e.preventDefault(); go(s.to!) }}>Открыть →</a> : <a className="more" href={TG} target="_blank" rel="noopener noreferrer">Написать →</a>}
                     </div>
                   ))}
                 </div>
@@ -373,8 +375,11 @@ export default function Page() {
 
               <div className="u-bigcta">
                 <h2>Собери сборку под себя</h2>
-                <p>Цвет, худ, радар, логотип, графика и допы — ответь на вопросы по шагам и получи готовую заявку.</p>
-                <button className="u-btn big" onClick={() => setBuilderOpen(true)}>Собрать свою сборку</button>
+                <p>Цвет, худ, радар, логотип, графика и допы. Отвечаешь на вопросы по шагам и получаешь готовую заявку.</p>
+                <div className="u-cta" style={{ justifyContent: 'center' }}>
+                  <button className="u-btn big" onClick={() => openBuilder('full')}>Собрать свою сборку</button>
+                  <button className="u-btn big ghost" onClick={() => openBuilder('hud')}>Заказать только HUD</button>
+                </div>
               </div>
             </div>
           </>
@@ -384,9 +389,9 @@ export default function Page() {
         {view === 'builds' && (
           <div className="u-wrap u-page">
             <h1 className="u-page-title">Сборки</h1>
-            <p className="u-page-sub">Готовые сборки на базе RADMIR-HUDLoader. Нажми на скриншот, чтобы увидеть описание и ссылку на скачивание.</p>
+            <p className="u-page-sub">Готовые сборки на базе RADMIR-HUDLoader. Нажми на скриншот, чтобы посмотреть описание и скачать.</p>
             <div className="u-filters">
-              {([['all', 'Все'], ['free', 'Бесплатные'], ['paid', 'Платные'], ['fav', `♥ Избранное${favs.length ? ` (${favs.length})` : ''}`]] as const).map(([k, l]) => (
+              {([['all', 'Все'], ['free', 'Бесплатные'], ['paid', 'Платные'], ['fav', `Избранное${favs.length ? ` (${favs.length})` : ''}`]] as const).map(([k, l]) => (
                 <button key={k} className={`u-chip${filter === k ? ' on' : ''}`} onClick={() => setFilter(k)}>{l}</button>
               ))}
               <input className="u-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск сборки…" />
@@ -398,7 +403,7 @@ export default function Page() {
               </select>
             </div>
             <div className="u-builds">
-              {shown.length ? shown.map(buildCard) : <div className="u-empty">{filter === 'fav' ? 'В избранном пока пусто — нажми ♡ на карточке сборки.' : 'Ничего не нашлось.'}</div>}
+              {shown.length ? shown.map(buildCard) : <div className="u-empty">{filter === 'fav' ? 'В избранном пока пусто. Нажми ♡ на карточке сборки.' : 'Ничего не нашлось.'}</div>}
             </div>
           </div>
         )}
@@ -407,7 +412,7 @@ export default function Page() {
         {view === 'hud' && (
           <div className="u-wrap u-page">
             <h1 className="u-page-title">RADMIR-HUDLoader</h1>
-            <p className="u-page-sub">Создавай HUD’ы без ограничений — свой радар, свой интерфейс, свой стиль. Лоадер снимает лимит на количество HUD’ов и открывает полную кастомизацию.</p>
+            <p className="u-page-sub">Создавай HUD’ы без ограничений: свой радар, интерфейс и стиль. Лоадер снимает лимит на количество HUD’ов и открывает полную кастомизацию.</p>
             <div className="u-two" style={{ marginBottom: 28 }}>
               <div className="u-panel" style={{ margin: 0 }}>
                 <h2 style={{ fontSize: 24 }}>С лоадером и без</h2>
@@ -416,7 +421,7 @@ export default function Page() {
                     <h4>Без лоадера</h4>
                     <ul>
                       <li>Один HUD «как у всех», без своих правок</li>
-                      <li>Радар и интерфейс — фиксированные</li>
+                      <li>Радар и интерфейс фиксированные</li>
                       <li>Разбираешься в редакторе сам</li>
                     </ul>
                   </div>
@@ -424,7 +429,7 @@ export default function Page() {
                     <h4>С HUDLoader</h4>
                     <ul>
                       <li>Сколько угодно HUD’ов без лимита</li>
-                      <li>Радар, иконки, шрифты — под твой стиль</li>
+                      <li>Радар, иконки и шрифты под твой стиль</li>
                       <li>Обучение с нуля и поддержка 24/7</li>
                     </ul>
                   </div>
@@ -433,7 +438,7 @@ export default function Page() {
               <div className="u-buy">
                 <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Полный доступ</div>
                 <div className="big">1200 ₽</div>
-                <p>Разовая оплата, без подписки. Ответ в Telegram обычно в течение часа, доступ выдаётся после оплаты.</p>
+                <p>Разовая оплата, без подписки. В Telegram обычно отвечаю в течение часа, доступ выдаю после оплаты.</p>
                 <div className="u-cta">
                   <a className="u-btn ghost" href={TG} target="_blank" rel="noopener noreferrer">Купить</a>
                   <a className="u-btn line" href={TG} target="_blank" rel="noopener noreferrer">Задать вопрос</a>
@@ -462,7 +467,7 @@ export default function Page() {
         {view === 'prices' && (
           <div className="u-wrap u-page">
             <h1 className="u-page-title">Цены</h1>
-            <p className="u-page-sub">Принимаем оплату в рублях или звёздах.</p>
+            <p className="u-page-sub">Принимаю оплату в рублях и звёздами Telegram.</p>
             <div className="u-panel">
               <table className="u-table">
                 <tbody>
@@ -475,7 +480,8 @@ export default function Page() {
                 </tbody>
               </table>
               <div className="u-cta" style={{ marginTop: 24 }}>
-                <button className="u-btn" onClick={() => setBuilderOpen(true)}>Рассчитать сборку</button>
+                <button className="u-btn" onClick={() => openBuilder('full')}>Рассчитать сборку</button>
+                <button className="u-btn ghost" onClick={() => openBuilder('hud')}>Заказать HUD · 150 ₽</button>
                 <a className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} href={TG} target="_blank" rel="noopener noreferrer">Написать в Telegram</a>
               </div>
             </div>
@@ -494,7 +500,7 @@ export default function Page() {
         {view === 'install' && (
           <div className="u-wrap u-page">
             <h1 className="u-page-title">Установка</h1>
-            <p className="u-page-sub">Несколько шагов — и сборка в игре.</p>
+            <p className="u-page-sub">Несколько шагов, и сборка в игре.</p>
             <div className="u-two" style={{ alignItems: 'start' }}>
               <div className="u-panel" style={{ margin: 0 }}>
                 <ol className="u-steps">
@@ -513,7 +519,7 @@ export default function Page() {
                     </button>
                   )
                 ) : (
-                  <div className="u-video"><div><div style={{ fontSize: 44 }}>▶</div><b>Видео-туториал скоро</b><p style={{ opacity: 0.8, fontSize: 14 }}>Пока смотри шаги слева. Что-то непонятно — напиши, подскажу.</p></div></div>
+                  <div className="u-video"><div><div style={{ fontSize: 44 }}>▶</div><b>Видео пока нет</b><p style={{ opacity: 0.8, fontSize: 14 }}>Пока смотри шаги слева. Если что-то непонятно, напиши, подскажу.</p></div></div>
                 )}
                 <a className="u-btn" style={{ marginTop: 16 }} href={TG} target="_blank" rel="noopener noreferrer">Написать в Telegram</a>
               </div>
@@ -525,7 +531,7 @@ export default function Page() {
         {view === 'portfolio' && (
           <div className="u-wrap u-page">
             <h1 className="u-page-title">Портфолио</h1>
-            <p className="u-page-sub">Скриншоты наших сборок и HUD’ов — то, что стоит в игре у клиентов.</p>
+            <p className="u-page-sub">Скриншоты наших сборок и HUD’ов, которые стоят у клиентов в игре.</p>
             <div className="u-gallery">
               {PORTFOLIO.filter((p) => p.src).map((p, i) => (
                 <button key={`${p.src}-${i}`} onClick={() => setZoom({ items: PORTFOLIO.filter((x) => x.src).map((x, j) => ({ id: String(j), src: x.src as string, title: x.caption })), id: String(i) })}>
@@ -546,12 +552,12 @@ export default function Page() {
               <div className="u-panel">
                 <h2>Вход через Telegram-бота</h2>
                 <p className="u-page-sub" style={{ marginBottom: '1.25rem' }}>
-                  Пароль не нужен: бот выдаст одноразовый код, ты вводишь его здесь. После входа контакт в заявке подставится сам, промокоды из бота заработают на сайте, а все заказы будут видны в кабинете.
+                  Пароль не нужен. Напиши боту /login, он пришлёт кнопку, и сайт откроется уже с твоим аккаунтом. Если кнопка не сработала, введи код из сообщения ниже. После входа контакт в заявке подставится сам, а заказы и промокоды будут в кабинете.
                 </p>
                 <ol className="u-steps">
                   <li>Открой бота{meBot ? '' : ' (скоро будет доступен)'} и нажми Start{meBot && <>: <a href={`https://t.me/${meBot}?start=login`} target="_blank" rel="noopener noreferrer">@{meBot}</a></>}</li>
-                  <li>Бот пришлёт 6 цифр. Если не пришли, отправь ему <b>/login</b></li>
-                  <li>Введи код ниже</li>
+                  <li>Он пришлёт кнопку входа и 6 цифр. Если ничего нет, отправь ему <b>/login</b></li>
+                  <li>Нажми кнопку или введи код ниже</li>
                 </ol>
                 <div className="u-codebox">
                   <input
@@ -620,7 +626,7 @@ export default function Page() {
         {view === 'reviews' && (
           <div className="u-wrap u-page">
             <h1 className="u-page-title">Отзывы</h1>
-            <p className="u-page-sub">Что говорят те, кто пользуется HUDLoader и ставил наши сборки.</p>
+            <p className="u-page-sub">Что пишут те, кто пользуется HUDLoader и ставил наши сборки.</p>
             <div className="u-reviews">
               {reviews.map((r, i) => (
                 <div className="u-review" key={`${r.name}-${i}`}>
@@ -641,7 +647,7 @@ export default function Page() {
         <div className="u-wrap u-foot-in">
           <div>
             <h4>NELACOSTE WORK</h4>
-            <p>© NELACOSTE WORK — создание игровых сборок RADMIR RP / HASSLE RP. NELACOSTE WORK не связана с RADMIR, коммерческая деятельность компании соответствует политике RADMIR RP.</p>
+            <p>© NELACOSTE WORK. Игровые сборки RADMIR RP / HASSLE RP. NELACOSTE WORK не связана с RADMIR, коммерческая деятельность компании соответствует политике RADMIR RP.</p>
           </div>
           <div className="u-foot-links">
             <a href={TG} target="_blank" rel="noopener noreferrer">Telegram</a>
@@ -669,7 +675,7 @@ export default function Page() {
               <div className="u-modal-btns">
                 <a className="u-btn" href={activeBuild.download || TG} target="_blank" rel="noopener noreferrer">{activeBuild.price ? 'Купить' : 'Скачать'}</a>
                 {activeBuild.review && <a className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} href={activeBuild.review} target="_blank" rel="noopener noreferrer">Обзор</a>}
-                <button className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} onClick={() => toggleFav(activeBuild.id)}>{favs.includes(activeBuild.id) ? '♥ В избранном' : '♡ В избранное'}</button>
+                <button className="u-btn ghost" style={{ border: '1.5px solid var(--line)' }} onClick={() => toggleFav(activeBuild.id)}>{favs.includes(activeBuild.id) ? 'В избранном' : 'В избранное'}</button>
               </div>
               <div className="u-modal-nav">
                 <button className="u-btn small ghost" style={{ border: '1.5px solid var(--line)' }} onClick={() => step(-1)}>‹ Пред.</button>
@@ -682,7 +688,7 @@ export default function Page() {
 
       {builderOpen && (
         <div className="u-builder" ref={builderRef}>
-          <iframe src="/builder/index.html" title="Конструктор сборки" onLoad={(e) => e.currentTarget.focus()} />
+          <iframe key={builderMode} src={`/builder/index.html?mode=${builderMode}`} title="Конструктор сборки" onLoad={(e) => e.currentTarget.focus()} />
         </div>
       )}
 

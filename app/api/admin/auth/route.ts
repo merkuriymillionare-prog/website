@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
       const { code, ticket } = make2fa()
       const sent = await tgCall('sendMessage', {
         chat_id: process.env.TG_CHAT_ID,
-        text: `🔐 Код входа в админку: ${code}\nДействует 5 минут. Если это не ты, никому его не говори и смени ADMIN_PASSWORD.\nIP: ${ip}`,
+        text: `Код входа в админку: ${code}\nДействует 5 минут. Если это не ты, никому его не говори и смени ADMIN_PASSWORD.\nIP: ${ip}`,
       }).catch(() => null)
       if (!sent) return NextResponse.json({ error: 'Не удалось отправить код в Telegram. Проверь TG_BOT_TOKEN/TG_CHAT_ID или поставь ADMIN_2FA=off.' }, { status: 502 })
       return NextResponse.json({ need2fa: true, ticket })

@@ -242,7 +242,7 @@ export default function Panel({ view, say, onLogout }: { view: PanelView; say: S
               </div>
             )}
             <div className="adm-compose-row">
-              <button className="adm-ghost" disabled={upl} onClick={() => fileRef.current?.click()}>{upl ? 'Загружаю…' : '🖼 Картинка'}</button>
+              <button className="adm-ghost" disabled={upl} onClick={() => fileRef.current?.click()}>{upl ? 'Загружаю…' : 'Картинка'}</button>
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = '' }} />
               <label className="adm-check"><input type="checkbox" checked={pd.pinned} onChange={(e) => setPd({ ...pd, pinned: e.target.checked })} /> Закрепить сверху</label>
               <span className="adm-grow" />
@@ -258,9 +258,9 @@ export default function Panel({ view, say, onLogout }: { view: PanelView; say: S
               {p.image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={p.image} alt="" />}
               <div className="adm-post-body">
                 <div className="adm-post-meta">
-                  {p.pinned && <span className="pill new">📌 закреплён</span>}
+                  {p.pinned && <span className="pill new">закреплён</span>}
                   <span className="muted">{fmt(p.createdAt)}</span>
-                  <span className="muted">❤ {p.likes} · 👁 {p.views}</span>
+                  <span className="muted">лайков {p.likes} · просмотров {p.views}</span>
                 </div>
                 <p>{p.text || <em className="muted">без текста</em>}</p>
                 <div className="adm-order-btns">

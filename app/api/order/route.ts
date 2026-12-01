@@ -44,7 +44,7 @@ export async function POST(req: Request) {
   text = fixTotalLine(text, total)
 
   // Антиспам. Пустая заявка: нет заголовка конструктора или не выбран цвет
-  if (!/Заказ сборки/.test(text) || /^Цвет:\s*[—-]?\s*$/m.test(text)) {
+  if (!/Заказ (сборки|HUD)/.test(text) || /^Цвет:\s*[—-]?\s*$/m.test(text)) {
     return NextResponse.json({ ok: false, error: 'empty' }, { status: 400 })
   }
   const me = readSession(req)
@@ -87,10 +87,10 @@ export async function POST(req: Request) {
 
   const id = Date.now().toString(36).slice(-4).toUpperCase() + Math.floor(Math.random() * 90 + 10)
   let money = ''
-  if (promo) money = `\n\n🎟 Промокод ${promo}: −${discount} ₽\n💰 К оплате: ${final} ₽ (было ${total} ₽)`
-  else if (total) money = `\n\n💰 К оплате: ${total} ₽`
+  if (promo) money = `\n\nПромокод ${promo}: −${discount} ₽\nК оплате: ${final} ₽ (было ${total} ₽)`
+  else if (total) money = `\n\nК оплате: ${total} ₽`
   // Сначала сохраняем в базу, чтобы в сообщении показать, если сохранение не удалось
-  let dbNote = clientTotal && clientTotal !== total ? `\n\n⚠️ Цена в браузере была ${clientTotal} ₽, пересчитано сервером: ${total} ₽` : ''
+  let dbNote = clientTotal && clientTotal !== total ? `\n\nЦена в браузере была ${clientTotal} ₽, пересчитано сервером: ${total} ₽` : ''
   if (dbOn()) {
     try {
       const now = Date.now()
@@ -102,13 +102,13 @@ export async function POST(req: Request) {
       }
     } catch (e) {
       console.error('saveOrder failed', e)
-      dbNote = `\n\n⚠️ В базу не сохранилось: ${(e as Error).message}`
+      dbNote = `\n\nВ базу не сохранилось: ${(e as Error).message}`
     }
   } else {
-    dbNote = '\n\n⚠️ База не подключена: заявка не сохранена, кнопка «Отправить сборку» работать не будет.'
+    dbNote = '\n\nБаза не подключена: заявка не сохранена, кнопка «Отправить сборку» работать не будет.'
   }
 
-  const login = me ? `\n\n👤 Вошёл через Telegram: ${me.name}${me.username ? ' @' + me.username : ''} · id ${me.id}` : ''
+  const login = me ? `\n\nВошёл через Telegram: ${me.name}${me.username ? ' @' + me.username : ''} · id ${me.id}` : ''
   const message = `🆕 Новая заявка №${id}\n\n${text}${money}${login}${dbNote}`
   const ok = await tgCall('sendMessage', {
     chat_id: chat,

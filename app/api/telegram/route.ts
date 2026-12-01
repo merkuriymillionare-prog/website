@@ -116,7 +116,7 @@ async function handleCallback(cb: any, owner: string) {
     if (!o) return void (await send(owner, 'Заявка не найдена.'))
     if (!o.clientChat) return void (await send(owner, 'Клиент ещё не запускал бота, счёт отправить некому. Попроси его нажать «Запустить» по ссылке после заявки.'))
     const ok = await sendInvoice(o)
-    return void (await send(owner, ok ? `💫 Счёт на ${starsFor(o.final)} ⭐ отправлен клиенту (заявка №${o.id}).` : 'Не получилось отправить счёт. Проверь, что клиент не заблокировал бота.'))
+    return void (await send(owner, ok ? `Счёт на ${starsFor(o.final)} Stars отправлен клиенту (заявка №${o.id}).` : 'Не получилось отправить счёт. Проверь, что клиент не заблокировал бота.'))
   }
   if (data.startsWith('dl:')) {
     const id = data.slice(3)
@@ -126,7 +126,7 @@ async function handleCallback(cb: any, owner: string) {
     }
     await setTemp('deliver', id, 3600)
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
-    await send(owner, `📦 Заявка №${id}: пришли одним сообщением ссылку на сборку и свой текст (можно файлом). Я отправлю это клиенту и попрошу отзыв.\nОтмена: /cancel`)
+    await send(owner, `Заявка №${id}: пришли одним сообщением ссылку на сборку и свой текст (можно файлом). Я отправлю это клиенту и попрошу отзыв.\nОтмена: /cancel`)
     return
   }
 
@@ -136,7 +136,7 @@ async function handleCallback(cb: any, owner: string) {
     const code = pc[2]
     if (pc[1] === 'd') {
       await delPromo(code)
-      await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: `🗑 Промокод ${code} удалён.` })
+      await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: `Промокод ${code} удалён.` })
       await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Удалён' })
       return
     }
@@ -159,13 +159,13 @@ async function handleCallback(cb: any, owner: string) {
     for (const k of keys) await ban(k)
     await addLog('ban', `Бот: в чёрный список ${keys.join(', ')} (заявка ${o.id})`)
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'В чёрном списке' })
-    await send(owner, `🚫 В чёрный список: ${keys.map((k) => k.replace(/^id:/, 'id ').replace(/^u:/, '@')).join(', ')}\nСнять: /unban ${keys[0].replace(/^id:/, '').replace(/^u:/, '@')}`)
+    await send(owner, `В чёрный список: ${keys.map((k) => k.replace(/^id:/, 'id ').replace(/^u:/, '@')).join(', ')}\nСнять: /unban ${keys[0].replace(/^id:/, '').replace(/^u:/, '@')}`)
     return
   }
   if (data.startsWith('ub:')) {
     await unban(data.slice(3))
     await addLog('ban', `Бот: разбан ${data.slice(3)}`)
-    await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: `✅ Разбанен: ${data.slice(3).replace(/^id:/, 'id ').replace(/^u:/, '@')}` })
+    await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: `Разбанен: ${data.slice(3).replace(/^id:/, 'id ').replace(/^u:/, '@')}` })
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
     return
   }
@@ -293,7 +293,7 @@ async function handleOwner(m: any, owner: string) {
       return
     }
     const ok = await tgCall('copyMessage', { chat_id: client, from_chat_id: owner, message_id: m.message_id })
-    await send(owner, ok ? '✅ Отправлено клиенту' : '⚠️ Не удалось отправить (клиент мог заблокировать бота)', { reply_to_message_id: m.message_id })
+    await send(owner, ok ? 'Отправлено клиенту' : 'Не удалось отправить (клиент мог заблокировать бота)', { reply_to_message_id: m.message_id })
     return
   }
 
@@ -308,12 +308,12 @@ async function handleOwner(m: any, owner: string) {
     const r = await tgRaw('refundStarPayment', { user_id: Number(o.payerId), telegram_payment_charge_id: o.chargeId })
     if (!r.ok) return void (await send(owner, 'Telegram не принял возврат. Возможно, он уже сделан.'))
     await patchOrder(id, { status: 'x', paidAt: undefined, chargeId: undefined })
-    if (o.clientChat) await send(o.clientChat, `↩️ Оплата по заявке №${id} возвращена звёздами. Если нужны вопросы, напиши сюда.`)
-    return void (await send(owner, `↩️ Возврат по заявке №${id} выполнен, заявка отменена.`))
+    if (o.clientChat) await send(o.clientChat, `Оплата по заявке №${id} возвращена звёздами. Если нужны вопросы, напиши сюда.`)
+    return void (await send(owner, `Возврат по заявке №${id} выполнен, заявка отменена.`))
   }
   if (cmd === '/setup') {
     await ensureCommands(owner, true)
-    return void (await send(owner, '✅ Меню команд обновлено. Закрой и открой чат с ботом, если не видно: кнопка «Меню» слева от поля ввода.'))
+    return void (await send(owner, 'Меню команд обновлено. Закрой и открой чат с ботом, если не видно: кнопка «Меню» слева от поля ввода.'))
   }
   if (cmd === '/db') return void (await send(owner, await dbPing()))
 
@@ -329,9 +329,9 @@ async function handleOwner(m: any, owner: string) {
   if (cmd === '/start' || cmd === '/help') {
     return void (await send(
       owner,
-      'Команды:\n/orders — открытые заявки\n/order ID — открыть заявку\n/stats — статистика\n' +
-        '/promo КОД 10% [макс] — промокод со скидкой в процентах\n/promo КОД 50 [макс] — скидка в рублях\n/promos — список промокодов\n/promo_del КОД — удалить промокод\n' +
-        '/reviews — отзывы клиентов (показать или скрыть на сайте)\n/broadcast — рассылка рекламы подписчикам, /subs — сколько их\n/ban ID или @ник, /unban, /bans — чёрный список\n/away — включить или выключить автоответ «не на связи»\n/refund НОМЕР — вернуть оплату Stars по заявке\n\nГотовую сборку отправляй кнопкой «📦 Отправить сборку клиенту» под заявкой.\nКлиенту отвечай реплаем (Reply) на сообщение о нём или на его заявку.'
+      'Команды:\n/orders: открытые заявки\n/order ID: открыть заявку\n/stats: статистика\n' +
+        '/promo КОД 10% [макс]: промокод со скидкой в процентах\n/promo КОД 50 [макс]: скидка в рублях\n/promos: список промокодов\n/promo_del КОД: удалить промокод\n' +
+        '/reviews: отзывы клиентов (показать или скрыть на сайте)\n/broadcast: рассылка рекламы подписчикам, /subs: сколько их\n/ban ID или @ник, /unban, /bans: чёрный список\n/away: включить или выключить автоответ «не на связи»\n/refund НОМЕР: вернуть оплату Stars по заявке\n\nГотовую сборку отправляй кнопкой «Отправить сборку клиенту» под заявкой.\nКлиенту отвечай реплаем (Reply) на сообщение о нём или на его заявку.'
     ))
   }
 
@@ -339,7 +339,7 @@ async function handleOwner(m: any, owner: string) {
     if (!dbOn()) return void (await send(owner, NO_DB))
     const on = !(await getFlag('away'))
     await setFlag('away', on)
-    return void (await send(owner, on ? '🌙 Автоответ включён: клиентам пишу «не на связи».' : '🟢 Автоответ выключен (остаётся только по рабочему времени).'))
+    return void (await send(owner, on ? 'Автоответ включён: клиентам пишу «не на связи».' : 'Автоответ выключен (остаётся только по рабочему времени).'))
   }
 
   if (!dbOn()) return void (await send(owner, NO_DB))
@@ -368,25 +368,25 @@ async function handleOwner(m: any, owner: string) {
     if (cmd === '/ban') await ban(key)
     else await unban(key)
     await addLog('ban', `Бот: ${cmd === '/ban' ? 'бан' : 'разбан'} ${arg}`)
-    return void (await send(owner, cmd === '/ban' ? `🚫 В чёрном списке: ${arg}. Бот его игнорирует, а заявки с сайта отклоняются.` : `✅ Разбанен: ${arg}`))
+    return void (await send(owner, cmd === '/ban' ? `В чёрном списке: ${arg}. Бот его игнорирует, а заявки с сайта отклоняются.` : `Разбанен: ${arg}`))
   }
   if (cmd === '/bans') {
     const bs = await listBans()
     if (!bs.length) return void (await send(owner, 'Чёрный список пуст.'))
     for (const k of bs.slice(0, 30)) {
-      await send(owner, `🚫 ${k.replace(/^id:/, 'id ').replace(/^u:/, '@')}`, { reply_markup: { inline_keyboard: [[{ text: '✅ Разбанить', callback_data: `ub:${k}` }]] } })
+      await send(owner, `${k.replace(/^id:/, 'id ').replace(/^u:/, '@')}`, { reply_markup: { inline_keyboard: [[{ text: 'Разбанить', callback_data: `ub:${k}` }]] } })
     }
     return
   }
 
   // рассылка рекламы подписчикам (тем, кто нажал Start)
-  if (cmd === '/subs') return void (await send(owner, `📣 Подписчиков рассылки: ${await countSubs()}`))
+  if (cmd === '/subs') return void (await send(owner, `Подписчиков рассылки: ${await countSubs()}`))
   if (cmd === '/broadcast') {
     const n = await countSubs()
     if (!n) return void (await send(owner, 'Пока нет подписчиков: рассылка идёт тем, кто нажал Start в боте.'))
     await setTemp('bc:compose', '1', 3600)
     await delTemp('deliver').catch(() => {})
-    return void (await send(owner, `📣 Рассылка для ${n} подписчиков.\nПришли одним сообщением рекламу: текст, фото или видео с подписью. Покажу предпросмотр, и только потом отправлю.\nОтмена: /cancel`))
+    return void (await send(owner, `Рассылка для ${n} подписчиков.\nПришли одним сообщением рекламу: текст, фото или видео с подписью. Покажу предпросмотр, и только потом отправлю.\nОтмена: /cancel`))
   }
   if (cmd === '/promo_del') {
     const code = (args[0] || '').toUpperCase()
@@ -406,16 +406,16 @@ async function handleOwner(m: any, owner: string) {
     if (type === 'percent' && (value < 1 || value > 100)) return void (await send(owner, 'Процент должен быть от 1 до 100.'))
     const max = Math.max(0, Number(args[2]) || 0)
     await setPromo({ code, type, value, max })
-    return void (await send(owner, `🎟 Промокод ${code} создан: скидка ${type === 'percent' ? value + '%' : value + ' ₽'}${max ? ', не больше ' + max + ' использований' : ', без ограничения'}.`))
+    return void (await send(owner, `Промокод ${code} создан: скидка ${type === 'percent' ? value + '%' : value + ' ₽'}${max ? ', не больше ' + max + ' использований' : ', без ограничения'}.`))
   }
 }
 
 // ----- промокоды с кнопками -----
 function promoView(p: Promo & { used: number }) {
-  const text = `🎟 ${p.code} · ${p.type === 'percent' ? p.value + '%' : p.value + ' ₽'} · использован ${p.used}${p.max ? ' из ' + p.max : ''}\n${p.off ? '⏸ Выключен' : '✅ Работает'}`
+  const text = `${p.code} · ${p.type === 'percent' ? p.value + '%' : p.value + ' ₽'} · использован ${p.used}${p.max ? ' из ' + p.max : ''}\n${p.off ? 'Выключен' : 'Работает'}`
   return {
     text,
-    kb: { inline_keyboard: [[{ text: p.off ? '▶️ Включить' : '⏸ Выключить', callback_data: `pt:${p.code}` }, { text: '🗑 Удалить', callback_data: `pd:${p.code}` }]] },
+    kb: { inline_keyboard: [[{ text: p.off ? 'Включить' : 'Выключить', callback_data: `pt:${p.code}` }, { text: 'Удалить', callback_data: `pd:${p.code}` }]] },
   }
 }
 
@@ -423,10 +423,10 @@ function promoView(p: Promo & { used: number }) {
 async function bcPreview(owner: string, m: any) {
   await delTemp('bc:compose').catch(() => {})
   await setTemp('bc:draft', String(m.message_id), 3600)
-  await send(owner, '👆 Так увидят подписчики. Отправляем?')
+  await send(owner, 'Так увидят подписчики. Отправляем?')
   await tgCall('copyMessage', { chat_id: owner, from_chat_id: owner, message_id: m.message_id })
   await send(owner, `Отправить ${await countSubs()} подписчикам?`, {
-    reply_markup: { inline_keyboard: [[{ text: '✅ Отправить всем', callback_data: 'bc:go' }, { text: '✖ Отмена', callback_data: 'bc:no' }]] },
+    reply_markup: { inline_keyboard: [[{ text: 'Отправить всем', callback_data: 'bc:go' }, { text: 'Отмена', callback_data: 'bc:no' }]] },
   })
 }
 
@@ -473,13 +473,13 @@ async function bcRun(owner: string) {
   if (done) await delTemp('bc:job').catch(() => {})
   else await setTemp('bc:job', JSON.stringify(job), 7 * 86400)
   const sum = `доставлено ${job.ok}, заблокировали бота ${job.blocked}, ошибок ${job.fail}`
-  if (done) await send(owner, `✅ Рассылка завершена: ${sum}.`)
-  else await send(owner, `📣 Отправлено ${job.pos} из ${job.ids.length} (${sum}).${slow ? ' Telegram притормозил отправку.' : ''}`, { reply_markup: { inline_keyboard: [[{ text: '▶ Продолжить', callback_data: 'bc:next' }]] } })
+  if (done) await send(owner, `Рассылка завершена: ${sum}.`)
+  else await send(owner, `Отправлено ${job.pos} из ${job.ids.length} (${sum}).${slow ? ' Telegram притормозил отправку.' : ''}`, { reply_markup: { inline_keyboard: [[{ text: 'Продолжить', callback_data: 'bc:next' }]] } })
 }
 
 // ----- выдача сборки и отзывы -----
 const reviewKb = (id: string, shown: boolean) => ({
-  inline_keyboard: [[shown ? { text: '🙈 Скрыть с сайта', callback_data: `rp:${id}:0` } : { text: '👁 Показать на сайте', callback_data: `rp:${id}:1` }]],
+  inline_keyboard: [[shown ? { text: 'Скрыть с сайта', callback_data: `rp:${id}:0` } : { text: 'Показать на сайте', callback_data: `rp:${id}:1` }]],
 })
 
 async function deliver(owner: string, id: string, m: any) {
@@ -497,13 +497,13 @@ async function deliver(owner: string, id: string, m: any) {
     await delTemp('deliver').catch(() => {})
     return void (await send(owner, `Клиент по заявке №${id} ещё не нажал «Запустить» в боте, поэтому я не могу ему написать. Отправь сборку по контакту (${o.contact}) и попроси нажать кнопку на сайте.`))
   }
-  const ok1 = await send(o.clientChat, `✅ Твоя сборка по заявке №${id} готова! Ниже ссылка и инструкция.`)
+  const ok1 = await send(o.clientChat, `Твоя сборка по заявке №${id} готова! Ниже ссылка и инструкция.`)
   const ok2 = ok1 && (await tgCall('copyMessage', { chat_id: o.clientChat, from_chat_id: owner, message_id: m.message_id }))
-  if (!ok2) return void (await send(owner, '⚠️ Не удалось отправить (клиент мог заблокировать бота). Сообщение ещё ждёт, пришли заново или /cancel.'))
+  if (!ok2) return void (await send(owner, 'Не удалось отправить (клиент мог заблокировать бота). Сообщение ещё ждёт, пришли заново или /cancel.'))
   await delTemp('deliver').catch(() => {})
   await patchOrder(id, { status: 'd', deliveredAt: Date.now() }).catch(() => {})
   await send(o.clientChat, REVIEW_ASK, { reply_markup: starsKeyboard(id) })
-  await send(owner, `✅ Заявка №${id}: сборка отправлена клиенту, статус «Готово», отзыв запрошен.`)
+  await send(owner, `Заявка №${id}: сборка отправлена клиенту, статус «Готово», отзыв запрошен.`)
 }
 
 // клиент нажал оценку
@@ -536,8 +536,8 @@ async function saveClientReview(m: any, owner: string, chatId: string, pend: { i
   await addLog('review', `Отзыв от ${name}: ${pend.n}★ по заявке №${o.id}`)
   await saveReview({ id, orderId: o.id, chat: chatId, name, avatar, stars: pend.n, text: clean, shown, createdAt: Date.now() })
   await patchOrder(o.id, { reviewId: id }).catch(() => {})
-  await send(chatId, shown ? 'Спасибо за отзыв! Он появится на сайте. 💙' : 'Спасибо за отзыв! 💙')
-  await send(owner, `⭐ Новый отзыв · заявка №${o.id}\n${name}: ${'★'.repeat(pend.n)}${'☆'.repeat(5 - pend.n)}\n\n${clean || '(только оценка)'}\n\n${shown ? 'Уже показан на сайте.' : 'На сайте скрыт, пока ты не нажмёшь кнопку.'}`, {
+  await send(chatId, shown ? 'Спасибо за отзыв! Он появится на сайте.' : 'Спасибо за отзыв!')
+  await send(owner, `Новый отзыв · заявка №${o.id}\n${name}: ${'★'.repeat(pend.n)}${'☆'.repeat(5 - pend.n)}\n\n${clean || '(только оценка)'}\n\n${shown ? 'Уже показан на сайте.' : 'На сайте скрыт, пока ты не нажмёшь кнопку.'}`, {
     reply_markup: clean ? reviewKb(id, shown) : undefined,
   })
 }
@@ -546,18 +546,18 @@ async function reviewsList(owner: string) {
   const rs = (await listReviews(10)).filter((r) => r.text)
   if (!rs.length) return void (await send(owner, 'Отзывов пока нет.'))
   for (const r of rs) {
-    await send(owner, `${r.shown ? '👁 На сайте' : '🙈 Скрыт'} · №${r.orderId}\n${r.name}: ${'★'.repeat(r.stars)}\n\n${r.text}`, { reply_markup: reviewKb(r.id, r.shown) })
+    await send(owner, `${r.shown ? 'На сайте' : 'Скрыт'} · №${r.orderId}\n${r.name}: ${'★'.repeat(r.stars)}\n\n${r.text}`, { reply_markup: reviewKb(r.id, r.shown) })
   }
 }
 
 async function ordersList(owner: string) {
   const open = (await listOrders(300)).filter((o) => OPEN.includes(o.status))
-  if (!open.length) return void (await send(owner, '📋 Открытых заявок нет 🎉'))
+  if (!open.length) return void (await send(owner, 'Открытых заявок нет'))
   const shown = open.slice(0, 25)
   const lines = shown.map((o) => `${STATUS[o.status].split(' ')[0]} №${o.id} · ${o.contact} · ${o.final} ₽ · ${ago(o.createdAt)} назад`)
   const rows: Array<Array<Record<string, string>>> = []
   for (let i = 0; i < shown.length; i += 3) rows.push(shown.slice(i, i + 3).map((o) => ({ text: `№${o.id}`, callback_data: `op:${o.id}` })))
-  await send(owner, `📋 Открытые заявки (${open.length}${open.length > shown.length ? ', показаны 25 последних' : ''}):\n\n${lines.join('\n')}\n\nНажми на номер, чтобы открыть заявку.`, { reply_markup: { inline_keyboard: rows } })
+  await send(owner, `Открытые заявки (${open.length}${open.length > shown.length ? ', показаны 25 последних' : ''}):\n\n${lines.join('\n')}\n\nНажми на номер, чтобы открыть заявку.`, { reply_markup: { inline_keyboard: rows } })
 }
 
 async function stats(owner: string) {
@@ -577,20 +577,20 @@ async function stats(owner: string) {
   const by = (s: OrderStatus) => open.filter((o) => o.status === s).length
   await send(
     owner,
-    `📊 Статистика\n\nЗа 7 дней\n${block(7)}\n\nЗа 30 дней\n${block(30)}\n\nСейчас открыто: ${open.length} (новых ${by('n')}, в работе ${by('w')}, оплачено ${by('p')})`
+    `Статистика\n\nЗа 7 дней\n${block(7)}\n\nЗа 30 дней\n${block(30)}\n\nСейчас открыто: ${open.length} (новых ${by('n')}, в работе ${by('w')}, оплачено ${by('p')})`
   )
 }
 
 // ----- вход на сайт и промокоды клиента -----
-const MENU_TEXT = '📋 Меню NELACOSTE WORK\n\nМои заказы и их статус, код для входа на сайт, промокод, конструктор сборки и связь с мастером. Команды: /myorders · /login · /promo КОД · /stop'
+const MENU_TEXT = 'Меню NELACOSTE WORK\n\nМои заказы и их статус, код для входа на сайт, промокод, конструктор сборки и связь с мастером. Команды: /myorders · /login · /promo КОД · /stop'
 
 function clientMenu() {
   const site = (process.env.SITE_URL || 'https://www.nelacostework.me').replace(/\/$/, '')
   return {
     inline_keyboard: [
-      [{ text: '📦 Мои заказы', callback_data: 'cm:orders' }, { text: '🔑 Код для входа', callback_data: 'cm:login' }],
-      [{ text: '🎟 Промокод', callback_data: 'cm:promo' }, { text: '🛠 Конструктор', url: `${site}/builder/` }],
-      [{ text: '✍️ Написать мастеру', callback_data: 'cm:write' }, { text: '🔕 Отписаться', callback_data: 'cm:stop' }],
+      [{ text: 'Мои заказы', callback_data: 'cm:orders' }, { text: 'Код для входа', callback_data: 'cm:login' }],
+      [{ text: 'Промокод', callback_data: 'cm:promo' }, { text: 'Конструктор', url: `${site}/builder/` }],
+      [{ text: 'Написать мастеру', callback_data: 'cm:write' }, { text: 'Отписаться', callback_data: 'cm:stop' }],
     ],
   }
 }
@@ -602,8 +602,8 @@ async function myOrders(chatId: string) {
   const lines = list.map((o) => `${STATUS[o.status]} · №${o.id} · ${o.final} ₽ · ${ago(o.createdAt)} назад`)
   const unpaid = list.filter((o) => (o.status === 'n' || o.status === 'w') && !o.paidAt && o.final > 0).slice(0, 4)
   const kb = clientMenu()
-  const pay = unpaid.map((o) => [{ text: `💫 Оплатить №${o.id} · ${starsFor(o.final)} ⭐`, callback_data: `cm:pay:${o.id}` }])
-  await send(chatId, `📦 Твои заказы:\n\n${lines.join('\n')}\n\nВопрос по заказу: просто напиши сообщением.`, { reply_markup: { inline_keyboard: [...pay, ...kb.inline_keyboard] } })
+  const pay = unpaid.map((o) => [{ text: `Оплатить №${o.id} · ${starsFor(o.final)} Stars`, callback_data: `cm:pay:${o.id}` }])
+  await send(chatId, `Твои заказы:\n\n${lines.join('\n')}\n\nВопрос по заказу: просто напиши сообщением.`, { reply_markup: { inline_keyboard: [...pay, ...kb.inline_keyboard] } })
 }
 
 // ----- оплата Telegram Stars -----
@@ -639,9 +639,9 @@ async function paid(m: any, owner: string) {
   const payer = String(m.from?.id ?? m.chat?.id ?? '')
   if (o?.paidAt) return // повторное уведомление
   if (o) await patchOrder(id, { status: 'p', paidStars: sp.total_amount, paidAt: Date.now(), chargeId: sp.telegram_payment_charge_id, payerId: payer, clientChat: o.clientChat || payer })
-  await addLog('pay', `Оплата Stars: заявка №${id}, ${sp.total_amount} ⭐${o ? ', ' + o.final + ' ₽' : ''}`)
-  await send(payer, `💰 Оплата получена: ${sp.total_amount} ⭐. Спасибо! Заявка №${id} оплачена, начинаю собирать сборку.`)
-  await send(owner, `💫 Оплачено · заявка №${id}\n${sp.total_amount} ⭐ (${o ? o.final + ' ₽' : '?'})${o ? '\nКонтакт: ' + o.contact : '\n⚠️ Заявки нет в базе, проверь /db.'}`, o ? { reply_markup: keyboard(o.contact, id, false) } : {})
+  await addLog('pay', `Оплата Stars: заявка №${id}, ${sp.total_amount} Stars${o ? ', ' + o.final + ' ₽' : ''}`)
+  await send(payer, `Оплата получена: ${sp.total_amount} Stars. Спасибо! Заявка №${id} оплачена, начинаю собирать сборку.`)
+  await send(owner, `Оплачено · заявка №${id}\n${sp.total_amount} Stars (${o ? o.final + ' ₽' : '?'})${o ? '\nКонтакт: ' + o.contact : '\nЗаявки нет в базе, проверь /db.'}`, o ? { reply_markup: keyboard(o.contact, id, false) } : {})
 }
 
 async function clientMenuCb(cb: any, chatId: string, data: string) {
@@ -677,8 +677,8 @@ async function issueLoginCode(m: any, chatId: string) {
   const code = await createLoginCode(user)
   const link = await createLoginLink(user)
   const site = (process.env.SITE_URL || 'https://www.nelacostework.me').replace(/\/$/, '')
-  await send(chatId, `🔑 Нажми кнопку ниже: сайт откроется, и ты сразу будешь в своём аккаунте.\n\nЕсли открылось не в том браузере, введи на сайте код: ${code}\nСсылка и код одноразовые, действуют 5 минут. Никому их не пересылай.`, {
-    reply_markup: { inline_keyboard: [[{ text: '🌐 Войти на сайт', url: `${site}/api/auth/link?t=${link}` }]] },
+  await send(chatId, `Нажми кнопку ниже: сайт откроется, и ты сразу будешь в своём аккаунте.\n\nЕсли открылось не в том браузере, введи на сайте код: ${code}\nСсылка и код одноразовые, действуют 5 минут. Никому их не пересылай.`, {
+    reply_markup: { inline_keyboard: [[{ text: 'Войти на сайт', url: `${site}/api/auth/link?t=${link}` }]] },
   })
 }
 
@@ -691,7 +691,7 @@ async function clientPromo(chatId: string, code: string) {
     return void (await send(chatId, why))
   }
   await setAcctPromo(chatId, r.code)
-  await send(chatId, `🎟 Промокод ${r.code} активирован: ${r.label}.\nСкидка применится сама, когда будешь оформлять заказ на сайте. Войди туда командой /login и собери сборку.`)
+  await send(chatId, `Промокод ${r.code} активирован: ${r.label}.\nСкидка применится сама, когда будешь оформлять заказ на сайте. Войди туда командой /login и собери сборку.`)
 }
 
 // ----- клиент -----
@@ -743,10 +743,10 @@ async function handleClient(m: any, owner: string, chatId: string) {
     }
     let o: Order | null = null
     if (dbOn()) o = await patchOrder(id, { clientChat: chatId }).catch(() => null)
-    const payKb = o && o.final > 0 && !o.paidAt ? { inline_keyboard: [[{ text: `💫 Оплатить ${starsFor(o.final)} ⭐ (${o.final} ₽)`, callback_data: `cm:pay:${id}` }]] } : undefined
-    await send(chatId, `✅ Заявка №${id} принята. Сюда в этот чат придёт твоя сборка, когда она будет готова. Если есть вопросы, просто напиши сообщением.\n\nМожно сразу оплатить звёздами Telegram кнопкой ниже, либо договориться с мастером об оплате по-другому.\n\nИногда присылаю новости и скидки, отписаться: /stop`, payKb ? { reply_markup: payKb } : {})
+    const payKb = o && o.final > 0 && !o.paidAt ? { inline_keyboard: [[{ text: `Оплатить ${starsFor(o.final)} Stars (${o.final} ₽)`, callback_data: `cm:pay:${id}` }]] } : undefined
+    await send(chatId, `Заявка №${id} принята. Сюда в этот чат придёт твоя сборка, когда она будет готова. Если есть вопросы, просто напиши сообщением.\n\nМожно сразу оплатить звёздами Telegram кнопкой ниже, либо договориться с мастером об оплате по-другому.\n\nИногда присылаю новости и скидки, отписаться: /stop`, payKb ? { reply_markup: payKb } : {})
     const info = o ? `\nК оплате: ${o.final} ₽ · ${STATUS[o.status]}` : ''
-    await send(owner, `🔗 Клиент подключился · заявка №${id}\nклиент: ${chatId}\n${who}${info}\n\nОтветь (Reply) на это сообщение файлом, архивом или ссылкой — бот перешлёт всё клиенту.`, {
+    await send(owner, `Клиент подключился · заявка №${id}\nклиент: ${chatId}\n${who}${info}\n\nОтветь (Reply) на это сообщение файлом, архивом или ссылкой — бот перешлёт всё клиенту.`, {
       reply_markup: clientKeyboard(m.from?.username),
     })
     return
@@ -761,7 +761,7 @@ async function handleClient(m: any, owner: string, chatId: string) {
       if (strikes > 6) {
         await setTemp(`mute:${chatId}`, '1', 600).catch(() => {})
         muted = true
-        if (strikes === 7) await send(chatId, '🚫 Слишком много сообщений. Бот не будет отвечать 10 минут.')
+        if (strikes === 7) await send(chatId, 'Слишком много сообщений. Бот не будет отвечать 10 минут.')
       }
     }
     if (!muted && (await once(`slow:${chatId}`, 15))) await send(chatId, '⏳ Не так быстро: можно писать раз в 15 секунд. Подожди немного и отправь снова.')
@@ -769,7 +769,7 @@ async function handleClient(m: any, owner: string, chatId: string) {
   }
 
   // любое другое сообщение → тебе
-  const head = `💬 Сообщение от клиента\nклиент: ${chatId}\n${who}\n(ответь реплаем на это сообщение)`
+  const head = `Сообщение от клиента\nклиент: ${chatId}\n${who}\n(ответь реплаем на это сообщение)`
   if (text) await send(owner, `${head}\n\n${text}`, { reply_markup: clientKeyboard(m.from?.username) })
   else {
     await tgCall('copyMessage', { chat_id: owner, from_chat_id: chatId, message_id: m.message_id })

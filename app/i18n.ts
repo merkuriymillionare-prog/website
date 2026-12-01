@@ -11,7 +11,7 @@ export const EN: Record<string, string> = {
   'Скачать все (': 'Download all (', 'Очистить': 'Clear', 'Пока пусто': 'Nothing here yet',
   'Нажми сердечко на карточке сборки, и она появится здесь.': 'Tap the heart on a build card and it will appear here.', 'Открыть каталог': 'Open catalog',
   '♡ В избранное': '♡ Add to favorites', '♥ В избранном': '♥ In favorites', 'В избранное': 'Add to favorites', 'Убрать из избранного': 'Remove from favorites',
-  '🔍 Увеличить': '🔍 Zoom in', 'Увеличить': 'Zoom in',
+  'Увеличить': 'Zoom in',
   'У выбранных сборок пока нет прямых ссылок — открой нужную через «Подробнее».': 'The selected builds have no direct links yet. Open the one you need via “Details”.',
   'Браузер заблокировал часть вкладок. Разреши всплывающие окна для сайта или скачай по одной.': 'Your browser blocked some tabs. Allow pop-ups for this site or download them one by one.',
   'Несколько шагов, и сборка в игре. Если проще смотреть, рядом видео-туториал.': 'A few steps and the build is in the game. If it’s easier to watch, there’s a video tutorial next to it.',

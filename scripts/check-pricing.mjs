@@ -7,6 +7,7 @@ const titles = (s) => [...s.matchAll(/title:'([^']+)'/g)].map((m) => m[1]).filte
 const hb = num(html, /basePrice:\s*(\d+)/), he = num(html, /extraPrice:\s*(\d+)/)
 const sb = num(ts, /BASE_PRICE\s*=\s*(\d+)/), se = num(ts, /EXTRA_PRICE\s*=\s*(\d+)/)
 const ht = titles(html.slice(html.indexOf('extras: ['))), st = [...ts.matchAll(/'([^']+)',/g)].map((m) => m[1])
-const ok = hb === sb && he === se && JSON.stringify(ht) === JSON.stringify(st)
+const hh = num(html, /hudPrice:\s*(\d+)/), sh = num(ts, /HUD_PRICE\s*=\s*(\d+)/)
+const ok = hh === sh && hb === sb && he === se && JSON.stringify(ht) === JSON.stringify(st)
 console.log(ok ? 'OK: цены и допы совпадают' : `РАЗНИЦА: builder ${hb}/${he} ${ht} vs server ${sb}/${se} ${st}`)
 process.exit(ok ? 0 : 1)
