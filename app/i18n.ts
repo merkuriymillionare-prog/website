@@ -77,7 +77,7 @@ export const EN: Record<string, string> = {
     'Ready-made HUD builds based on RADMIR-HUDLoader: a screenshot, a description and a download link. Press “Details” to see everything.',
   'Все': 'All', 'Бесплатные': 'Free', 'Платные': 'Paid', 'Поиск сборки…': 'Search builds…', 'Сортировка': 'Sort',
   'Как в каталоге': 'Catalog order', 'Сначала популярные': 'Most popular first', 'Сначала дешёвые': 'Cheapest first', 'По названию': 'By name',
-  'Ничего не найдено.': 'Nothing found.', 'Подробнее': 'Details', 'Бесплатно': 'Free', 'Скачиваний': 'Downloads', 'скачиваний': 'downloads',
+  'Подробнее': 'Details', 'Бесплатно': 'Free', 'Скачиваний': 'Downloads', 'скачиваний': 'downloads',
   'О сборке': 'About', 'Возможности': 'Features', 'Похожие': 'Similar', 'Скачать': 'Download', 'Скачать (через TG)': 'Download (via TG)',
   '▶ Обзор': '▶ Review', 'Вопрос': 'Ask', 'Похожих сборок пока нет.': 'No similar builds yet.',
   'Предыдущая сборка': 'Previous build', 'Следующая сборка': 'Next build',

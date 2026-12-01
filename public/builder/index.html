@@ -164,6 +164,47 @@ label.l{color:var(--ink2);font-weight:600;font-size:.8rem;letter-spacing:.02em}
 #close:hover{background:#1c1c1e}
 .pgb:hover:not(:disabled){border-color:rgba(255,255,255,.3)}
 .pg button.on{outline-color:#f5f5f7}
+
+/* ===== v46: перекраска PNG, проверка кулака, карточки заказа, анимации ===== */
+img[data-tint]{opacity:0;transition:opacity .35s ease}img[data-tint].tinted{opacity:1}
+#ghost{z-index:0;-webkit-text-stroke:1.5px rgba(255,255,255,.045);transition:opacity .3s}
+#scroll{z-index:1}
+.fprev{margin-top:1.4rem;padding:1rem;border:1px solid var(--line);border-radius:1.1rem;background:rgba(255,255,255,.03)}
+.fp-t{font-weight:600;margin-bottom:.7rem}
+.fp-stage{position:relative;aspect-ratio:8/5;max-width:26rem;border-radius:.9rem;background:#0b0b0c;overflow:hidden}
+.fp-stage svg{position:absolute;inset:0;width:100%;height:100%}
+.fp-c{position:absolute;left:56.9%;top:23%;width:33.8%;height:54%;border-radius:50%;overflow:hidden;border:3px solid var(--fc,#fff);background:#111;display:flex;align-items:center;justify-content:center;font-size:.7rem;color:var(--ink2);text-align:center;box-sizing:border-box;transition:border-color .3s}
+.fp-c img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:in .4s both}
+.fp-c.bad::after{content:'Не открывается. Нужна прямая ссылка на картинку';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:.5rem;background:rgba(0,0,0,.82);color:#f5f5f7;font-size:.62rem;line-height:1.3}
+.fp-b{display:flex;gap:.6rem;flex-wrap:wrap;margin:.8rem 0 .4rem}
+.fp-up{cursor:pointer;font-size:.8rem;padding:.6rem 1rem}
+.ocards{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:.6rem;margin:.4rem 0 .2rem}
+.oc{display:flex;flex-direction:column;gap:.2rem;padding:.7rem .85rem;border:1px solid var(--line);border-radius:.9rem;background:rgba(255,255,255,.035);animation:in .45s both;animation-delay:calc(var(--i)*55ms)}
+.oc span{font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ink2)}
+.oc b{font-size:.92rem;font-weight:600;display:flex;align-items:center;gap:.4rem;word-break:break-word}
+.oc .sw{width:.9rem;height:.9rem;border-radius:.25rem;border:1px solid rgba(255,255,255,.25);display:inline-block}
+/* анимации */
+@keyframes pop{0%{transform:scale(.92);opacity:0}60%{transform:scale(1.03)}100%{transform:none;opacity:1}}
+@keyframes selpop{0%{transform:scale(1)}40%{transform:scale(1.045)}100%{transform:scale(1)}}
+@keyframes slidein{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.14)}100%{transform:scale(1)}}
+@keyframes shine{from{background-position:-200% 0}to{background-position:200% 0}}
+.pick>*,.gfx>*,.wg>*,.xh>*{animation:pop .45s cubic-bezier(.2,.8,.2,1) both}
+.pick>*:nth-child(1),.xh>*:nth-child(1){animation-delay:.02s}.pick>*:nth-child(2),.xh>*:nth-child(2){animation-delay:.06s}.pick>*:nth-child(3),.xh>*:nth-child(3){animation-delay:.10s}.pick>*:nth-child(4),.xh>*:nth-child(4){animation-delay:.14s}.pick>*:nth-child(5),.xh>*:nth-child(5){animation-delay:.18s}.pick>*:nth-child(6),.xh>*:nth-child(6){animation-delay:.22s}.pick>*:nth-child(n+7),.xh>*:nth-child(n+7){animation-delay:.26s}
+.opt,.gc,.wt,.xh button{transition:transform .2s cubic-bezier(.2,.8,.2,1),border-color .2s,background .2s,box-shadow .2s}
+.opt:hover,.gc:hover,.xh button:hover{transform:translateY(-3px)}
+.opt.on,.gc.on,.xh button.on{animation:selpop .38s ease}
+.opt.on{box-shadow:0 0 0 1px rgba(255,255,255,.5)}
+.btn{transition:transform .15s ease,opacity .15s ease,background .2s}.btn:active:not(:disabled){transform:scale(.96)}
+#next:not(:disabled):hover{transform:translateX(3px)}#prev:not(:disabled):hover{transform:translateX(-3px)}
+#prog i{background:linear-gradient(90deg,#8e8e93,#f5f5f7,#8e8e93);background-size:200% 100%;animation:shine 3s linear infinite}
+#rsteps li{animation:slidein .4s cubic-bezier(.2,.8,.2,1) both}
+#rsteps li:nth-child(2){animation-delay:.03s}#rsteps li:nth-child(3){animation-delay:.06s}#rsteps li:nth-child(4){animation-delay:.09s}#rsteps li:nth-child(5){animation-delay:.12s}#rsteps li:nth-child(6){animation-delay:.15s}#rsteps li:nth-child(7){animation-delay:.18s}#rsteps li:nth-child(8){animation-delay:.21s}#rsteps li:nth-child(n+9){animation-delay:.24s}
+#rsteps button b{transition:background .25s,transform .25s}#rsteps button.done b{animation:pop .4s both}
+.bump{animation:bump .4s ease}
+.err{animation:in .3s both}.okbox{animation:pop .5s both}
+.modes .opt{transition:transform .2s,border-color .2s,background .2s}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -200,15 +241,15 @@ var CONFIG = {
   radars: ['Прямоугольник','Овал','Круглый','Квадратный'],
   // картинки графики: замени на свои скриншоты (положи в /public/builder/img и поменяй пути)
   graphics: [
-    {t:'ENB (сильные ПК)',img:'/screenshots/nelacoste-the-coolest-modification.webp'},
-    {t:'ENB (средние ПК)',img:'/screenshots/blue-gta-333-fps.webp'},
-    {t:'Улучшенная графика от Radmir',img:'/screenshots/beige-gta.webp'},
-    {t:'Стандартная графика от Radmir',img:'/screenshots/samp-style-gta.webp'},
+    {t:'Графика #1',img:'/screenshots/nelacoste-the-coolest-modification.webp'},
+    {t:'Графика #2',img:'/screenshots/blue-gta-333-fps.webp'},
+    {t:'Графика #3',img:'/screenshots/beige-gta.webp'},
+    {t:'Графика #4',img:'/screenshots/samp-style-gta.webp'},
     {t:'Графика #5',img:'/screenshots/whiterz-gta.webp'},
     {t:'Графика #6',img:'/screenshots/culture-soulrage-gta.webp'},
     {t:'Графика #7',img:'/screenshots/exshade-own-the-night.webp'},
     {t:'Графика #8 (гетто-стиль)',img:'/screenshots/external-the-scariets-dark-streets.webp'},
-    {t:'Графика #9 (гетто-стиль)',img:'/screenshots/invicta-purple-gta.webp'},
+    {t:'Улучшенная графика от Radmir',img:'/screenshots/invicta-purple-gta.webp'},
     {t:'Графика #10 (гетто-стиль)',img:'/screenshots/hatoyama-let-s-take-out-all-the-opps.webp'}
   ],
   radarImg: '/screenshots/nelacoste-the-coolest-modification.webp', // фон карты в примерах радара
@@ -231,7 +272,7 @@ var CONFIG = {
 // Свои картинки кладём в /public/builder/img/... (см. README.txt). Нет файла — показывается нарисованная заглушка.
 CONFIG.exts=['png','webp','jpg']; // пробуем по очереди — кладёшь любой из этих форматов
 function nextExt(im){var i=+(im.dataset.e||0)+1;if(i>=CONFIG.exts.length){im.onerror=null;if(im.dataset.fb){im.src=im.dataset.fb}else im.remove();return}im.dataset.e=i;im.src=im.dataset.b+'.'+CONFIG.exts[i]}
-function imgOver(path,fb,css){var b='/builder/img/'+path;return '<img src="'+b+'.'+CONFIG.exts[0]+'" data-b="'+b+'"'+(fb?' data-fb="'+fb+'"':'')+(css?' style="'+css+'"':'')+' alt="" onerror="nextExt(this)">'}
+function imgOver(path,fb,css,tint){var b='/builder/img/'+path;return '<img src="'+b+'.'+CONFIG.exts[0]+'" data-b="'+b+'"'+(tint?' data-tint="1"':'')+(fb?' data-fb="'+fb+'"':'')+(css?' style="'+css+'"':'')+' alt="" onerror="nextExt(this)">'}
 CONFIG.palette=(function(){var a=[],k,g;for(g=0;g<22;g++){var h=(g*16+350)%360;for(k=0;k<8;k++)a.push(hsl(h,66,84-k*9.3))}
 for(k=0;k<8;k++){var v=Math.round(255-k*255/7).toString(16);v=v.length<2?'0'+v:v;a.push('#'+v+v+v)}
 for(k=0;k<8;k++)a.push(hsl(350,14,90-k*11));
@@ -276,7 +317,7 @@ function summary(){
   L.push('','Допы: '+(p.length?p.map(function(e){return e.title+(o.ef[e.id]?' ('+o.ef[e.id]+')':'')+lk(e.id)}).join('; '):'нет'),'','Итого: '+total()+' ₽');
   return L.join('\n');
 }
-function frameSvg(i,c){var f=FRAMES[i],id='fc'+i;return '<svg viewBox="0 0 160 100"><defs><clipPath id="'+id+'"><circle cx="118" cy="50" r="27"/></clipPath></defs><rect x="14" y="26" width="104" height="48" rx="'+Math.min(f.r,24)+'" fill="'+c+'" fill-opacity="'+(f.x?.18:.45)+'" stroke="'+c+'" stroke-width="'+f.w+'"'+(f.d?' stroke-dasharray="'+f.d+'"':'')+'/>'+(f.x?'<rect x="22" y="33" width="88" height="34" rx="'+Math.max(0,f.r-6)+'" fill="none" stroke="'+c+'" stroke-width="1.5"/>':'')+'<rect x="26" y="40" width="54" height="6" rx="3" fill="#fff" opacity=".85"/><rect x="26" y="54" width="38" height="6" rx="3" fill="#fff" opacity=".4"/><image href="/brand/avatar.jpg" x="91" y="23" width="54" height="54" clip-path="url(#'+id+')" preserveAspectRatio="xMidYMid slice"/><circle cx="118" cy="50" r="27" fill="none" stroke="'+c+'" stroke-width="'+Math.max(2,f.w)+'"/></svg>'}
+function frameSvg(i,c,noav){var f=FRAMES[i],id='fc'+i;return '<svg viewBox="0 0 160 100"><defs><clipPath id="'+id+'"><circle cx="118" cy="50" r="27"/></clipPath></defs><rect x="14" y="26" width="104" height="48" rx="'+Math.min(f.r,24)+'" fill="'+c+'" fill-opacity="'+(f.x?.18:.45)+'" stroke="'+c+'" stroke-width="'+f.w+'"'+(f.d?' stroke-dasharray="'+f.d+'"':'')+'/>'+(f.x?'<rect x="22" y="33" width="88" height="34" rx="'+Math.max(0,f.r-6)+'" fill="none" stroke="'+c+'" stroke-width="1.5"/>':'')+'<rect x="26" y="40" width="54" height="6" rx="3" fill="#fff" opacity=".85"/><rect x="26" y="54" width="38" height="6" rx="3" fill="#fff" opacity=".4"/>'+(noav?'<circle cx="118" cy="50" r="27" fill="#0b0b0c"/>':'<image href="/brand/avatar.jpg" x="91" y="23" width="54" height="54" clip-path="url(#'+id+')" preserveAspectRatio="xMidYMid slice"/>')+'<circle cx="118" cy="50" r="27" fill="none" stroke="'+c+'" stroke-width="'+Math.max(2,f.w)+'"/></svg>'}
 function logoSvg(i,c){var l=LOGOS[i];return '<svg viewBox="0 0 160 100"><text x="80" y="58" text-anchor="middle" font-size="26" font-weight="'+l.w+'" letter-spacing="'+l.s+'" font-style="'+(l.i?'italic':'normal')+'" font-family="'+(l.f||'Arial,sans-serif')+'" fill="'+(l.o?'none':c)+'" stroke="'+(l.o?c:'none')+'" stroke-width="'+(l.o?1.4:0)+'">RADMIR</text></svg>'}
 function radarSvg(s,c){var k=CONFIG.radars.indexOf(s),shape=['<rect x="18" y="12" width="124" height="76" rx="8"/>','<ellipse cx="80" cy="50" rx="62" ry="40"/>','<circle cx="80" cy="50" r="40"/>','<rect x="40" y="10" width="80" height="80" rx="6"/>'][k];return '<svg viewBox="0 0 160 100"><defs><clipPath id="rc'+k+'">'+shape+'</clipPath></defs><image href="'+CONFIG.radarImg+'" x="0" y="0" width="160" height="100" preserveAspectRatio="xMidYMid slice" opacity=".45"/><g clip-path="url(#rc'+k+')"><image href="'+CONFIG.radarImg+'" x="0" y="0" width="160" height="100" preserveAspectRatio="xMidYMid slice"/></g>'+shape.replace('/>',' fill="none" stroke="'+c+'" stroke-width="3"/>')+'<path d="M80 43l5 7-5 7-5-7z" fill="#fff" stroke="#000" stroke-width="1"/></svg>'}
 function xhSvg(n,c){var t=n%6,a=n%3;var st='stroke="'+c+'" stroke-width="'+(2+a)+'" fill="none" stroke-linecap="round"';var g='';var m=Math.floor((n-1)/6)%2?'#fff':c;
@@ -296,12 +337,12 @@ function wPager(c){var pages=Math.ceil(c.n/WPER);if(pages<2)return '';var cur=wp
   return '<div class="pager"><button class="pgb nav" data-wp="'+c.id+':'+(cur-1)+'"'+(cur===0?' disabled':'')+'>‹ Назад</button>'+b+'<button class="pgb nav" data-wp="'+c.id+':'+(cur+1)+'"'+(cur>=pages-1?' disabled':'')+'>Вперёд ›</button><span class="pgi">Пушки '+a+'–'+z+' из '+c.n+'</span></div>'}
 function body(){
   var c=colorHex()||'#c0596a',h='';
-  if(step===0)h='<h1>'+(isHud()?'Заказать HUD':'Собрать свою сборку')+'</h1><p class="hint">'+(isHud()?'Только худ и интерфейсы, без графики и плагинов. Пройди анкету по шагам, в конце получится готовая заявка.':'Сборка должна быть под тебя. Пройди анкету по шагам, в конце получится готовая заявка, и она сразу уйдёт мне.')+'</p><div class="modes"><button type="button" class="opt'+(isHud()?'':' on')+'" data-mode="full"><b>Полная сборка</b><span>худ, радар, лого, графика, прицелы · от '+CONFIG.basePrice+' ₽</span></button><button type="button" class="opt'+(isHud()?' on':'')+'" data-mode="hud"><b>Только HUD</b><span>худ и интерфейсы, без графики · от '+CONFIG.hudPrice+' ₽</span></button></div><label class="l">Твоя ссылка или ник в VK / Telegram</label><input class="in" data-k="contact" value="'+esc(o.contact)+'" placeholder="@username или ссылка"><p class="small">После оформления заказа, пожалуйста, напишите в наш VK или Telegram, чтобы подтвердить.</p><div class="how"><div><b>1. Выбираешь стиль</b><p>'+(isHud()?'Цвет, обводка худа, радар, логотип, пушки и интерфейсы.':'Цвет, обводка худа, радар, логотип и графика.')+'</p></div><div><b>2. Получаешь заявку</b><p>В конце будет готовый текст с итоговой ценой. Если нужно, его можно скопировать.</p></div><div><b>3. Пишешь мне</b><p>Заявка приходит мне сама. Я пишу тебе, мы подтверждаем цену, и я делаю сборку.</p></div></div>';
+  if(step===0)h='<h1>'+(isHud()?'Заказать HUD':'Собрать свою сборку')+'</h1><p class="hint">'+(isHud()?'Только худ и интерфейсы, без графики и плагинов. Пройди анкету по шагам, в конце получится готовая заявка.':'Сборка должна быть под тебя. Пройди анкету по шагам, в конце получится готовая заявка, и она сразу уйдёт мне.')+'</p><div class="modes"><button type="button" class="opt'+(isHud()?'':' on')+'" data-mode="full"><b>Полная сборка</b><span>худ, радар, лого, графика, прицелы · от '+CONFIG.basePrice+' ₽</span></button><button type="button" class="opt'+(isHud()?' on':'')+'" data-mode="hud"><b>Только HUD</b><span>худ и интерфейсы, без графики · от '+CONFIG.hudPrice+' ₽</span></button></div><label class="l">Твоя ссылка или ник в VK / Telegram</label><input class="in" data-k="contact" value="'+esc(o.contact)+'" placeholder="@username или ссылка"><p class="small">После оформления заказа, пожалуйста, напишите в наш VK или Telegram, чтобы подтвердить.</p><div class="how"><div><b>1. Выбираешь стиль</b><p>'+(isHud()?'Цвет, обводка худа, радар, логотип, пушки и интерфейсы.':'Цвет, обводка худа, радар, логотип и графика.')+'</p></div><div><b>2. Получаешь заявку</b><p>В конце будет готовая заявка с итоговой ценой.</p></div><div><b>3. Пишешь мне</b><p>Заявка приходит мне сама. Я пишу тебе, мы подтверждаем цену, и я делаю сборку.</p></div></div>';
   if(step===1)h='<h1>Цвет сборки</h1><p class="hint">Этим цветом будут обводка худа и радара. Нажми на оттенок в палитре (200 цветов), впиши его номер или HEX-код (#000000).</p><input class="in" style="margin-bottom:1rem" data-k="color" value="'+esc(o.color)+'" placeholder="Номер цвета (1–200) или HEX"><div class="code"><i style="background:'+(colorHex()||'transparent')+'"></i><div><span>Код цвета (как в Photoshop)</span><b>'+(colorHex()?hexU(colorHex()):'—')+'</b><em>'+(colorHex()?'RGB '+rgbStr(colorHex()):'выбери оттенок в палитре')+'</em></div></div><div class="pal">'+Array.apply(null,Array(25)).map(function(_,g){var b='';for(var k=0;k<8;k++){var n=g*8+k+1,col=CONFIG.palette[n-1];b+='<button type="button" data-color="'+n+'" class="'+(colorHex()===col&&/^\d+$/.test(o.color.trim())&&+o.color.trim()===n?'on':'')+'" style="background:'+col+'">'+n+'</button>'}return '<div class="pg">'+b+'</div>'}).join('')+'</div>';
-  if(step===2)h='<h1>Обводка худа</h1><p class="hint">Выбери стиль рамки. Цвет возьмётся с прошлого шага.</p><div class="pick pick3">'+FRAMES.map(function(_,i){return '<button class="opt'+(o.frame===i+1?' on':'')+'" data-frame="'+(i+1)+'"><div class="iw" style="width:100%">'+frameSvg(i,c)+imgOver('frames/'+(i+1))+'</div>'+(i+1)+'</button>'}).join('')+'</div>';
+  if(step===2)h='<h1>Обводка худа</h1><p class="hint">Выбери стиль рамки. Цвет возьмётся с прошлого шага.</p><div class="pick pick3">'+FRAMES.map(function(_,i){return '<button class="opt'+(o.frame===i+1?' on':'')+'" data-frame="'+(i+1)+'"><div class="iw" style="width:100%">'+frameSvg(i,c)+imgOver('frames/'+(i+1),'','',1)+'</div>'+(i+1)+'</button>'}).join('')+'</div>';
   if(step===3)h='<h1>Форма радара</h1><p class="hint">В сборке будет плагин /radar для смены формы прямо в игре. Здесь выбери радар по умолчанию.</p><div class="pick" style="grid-template-columns:repeat(4,1fr);gap:.75rem">'+CONFIG.radars.map(function(r){return '<button class="opt rc'+(o.radar===r?' on':'')+'" data-radar="'+r+'"><div class="iw" style="width:100%">'+radarSvg(r,c)+imgOver('radar/'+(CONFIG.radars.indexOf(r)+1))+'</div><div class="cap">'+r+'</div></button>'}).join('')+'</div>';
-  if(step===4)h='<h1>Логотип сервера</h1><p class="hint">Выбери готовый вариант. Свой текст на лого можно заказать в допах на предпоследнем шаге.</p><div class="pick pick4">'+LOGOS.map(function(_,i){return '<button class="opt'+(o.logo===i+1?' on':'')+'" data-logo="'+(i+1)+'"><div class="iw" style="width:100%">'+logoSvg(i,c)+imgOver('logos/'+(i+1))+'</div>'+(i+1)+'</button>'}).join('')+'</div>';
-  if(step===5)h='<div class="xp"><div><h1>Кулак и пушки в худе</h1><p class="hint">Вставь ссылку на картинки: фото для кулака и пушки для худа. Подойдёт Яндекс/Google-диск, пост в VK или imgur.</p>'+linkIn('fist','Ссылка на фото для кулака (фиста)')+linkIn('guns','Ссылка на пост с пушками или на твой диск')+'</div><div class="xr xfist">'+[1,2,3,4].map(function(n){return imgOver('fist/'+n,'','position:static;width:100%;border-radius:.875rem;display:block')}).join('')+[1,2,3,4].map(function(n){return imgOver('guns/'+n,'','position:static;width:100%;border-radius:.875rem;display:block')}).join('')+'</div></div>';
+  if(step===4)h='<h1>Логотип сервера</h1><p class="hint">Выбери готовый вариант. Свой текст на лого можно заказать в допах на предпоследнем шаге.</p><div class="pick pick4">'+LOGOS.map(function(_,i){return '<button class="opt'+(o.logo===i+1?' on':'')+'" data-logo="'+(i+1)+'"><div class="iw" style="width:100%">'+logoSvg(i,c)+imgOver('logos/'+(i+1),'','',1)+'</div>'+(i+1)+'</button>'}).join('')+'</div>';
+  if(step===5)h='<div class="xp"><div><h1>Кулак и пушки в худе</h1><p class="hint">Вставь ссылку на картинки: фото для кулака и пушки для худа. Подойдёт Яндекс/Google-диск, пост в VK или imgur.</p>'+linkIn('fist','Ссылка на фото для кулака (фиста)')+linkIn('guns','Ссылка на пост с пушками или на твой диск')+fistPreview(c)+'</div><div class="xr xfist">'+[1,2,3,4].map(function(n){return imgOver('fist/'+n,'','position:static;width:100%;border-radius:.875rem;display:block',1)}).join('')+[1,2,3,4].map(function(n){return imgOver('guns/'+n,'','position:static;width:100%;border-radius:.875rem;display:block')}).join('')+'</div></div>';
   if(step>=WS&&step<XS){var wc=CONFIG.weaponCats[step-WS],sel=o.w[wc.id];
     h='<span class="kick">Пушка в худе</span><h1>'+esc(wc.title)+'</h1><p class="hint">Около '+wc.n+' вариантов. Выбери номер той пушки, которая будет в твоём худе (один). Если нужно, чтобы такая же модель была ещё и в руке — отметь доп «Заменка оружия в руке» на предпоследних шагах.'+'</p><div class="wsel"><span>Твой выбор: <b>'+(sel.length?sel.slice().sort(function(a,b){return a-b}).join(', '):'не выбрано')+'</b></span>'+(sel.length?'<button data-wclear="'+wc.id+'">Сбросить</button>':'')+'</div><div class="wg">'+Array.apply(null,Array(Math.max(0,Math.min(WPER,wc.n-wpg(wc)*WPER)))).map(function(_,i){var n=wpg(wc)*WPER+i+1;return '<div class="wtw"><button class="wt'+(sel.indexOf(n)>=0?' on':'')+'" data-w="'+wc.id+':'+n+'" title="'+esc(wc.short)+' № '+n+'">'+imgOver('weapons/'+wc.id+'/'+n,'','position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:0;padding:.25rem')+'<i class="n">'+n+'</i></button><button class="zm" data-zoom="'+wc.id+':'+n+'" title="Открыть крупно" aria-label="Открыть крупно">⤢</button></div>'}).join('')+'</div>'+wPager(wc)+linkIn('w_'+wc.id,'Или ссылка на пост с нужной пушкой / твой диск');}
   if(step===6)h='<h1>Графика</h1><p class="hint">Выбери один из вариантов или ниже опиши, какую графику сделать.</p><div class="gfx">'+CONFIG.graphics.map(function(g,i){return '<button class="gc'+(o.gfx===g.t?' on':'')+'" data-gfx="'+i+'">'+imgOver('graphics/'+(i+1),g.img,'position:static;width:100%;aspect-ratio:16/9;object-fit:cover;display:block')+'<span>'+esc(g.t)+'</span></button>'}).join('')+'</div><label class="l">Нужна своя графика?</label><textarea class="in" rows="3" data-k="gfxOwn" placeholder="Опиши подробно">'+esc(o.gfxOwn)+'</textarea>'+linkIn('gfx','Ссылка на пример графики, которая нравится');
@@ -311,8 +352,70 @@ function body(){
     if(on&&e.field){f=e.field.options?'<select class="in" style="margin-top:1rem" data-ef="'+e.id+'"><option value="">'+esc(e.field.label)+'</option>'+e.field.options.map(function(x){return '<option'+(o.ef[e.id]===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select>':'<label class="l">'+esc(e.field.label)+'</label><input class="in" data-ef="'+e.id+'" value="'+esc(o.ef[e.id]||'')+'" placeholder="'+esc(e.field.placeholder||'')+'">'}
     if(on&&(e.id==='logo'||e.id==='kiosk'||e.id==='speedo'||e.id==='recolor'))f+=linkIn(e.id,'Ссылка на свой пример (необязательно)');
     h='<div class="xp"><div class="xl"><h1>'+esc(e.title)+'</h1><p class="hint">'+esc(e.desc)+'</p><p class="small" style="margin:-.5rem 0 1rem">Стоимость: +'+CONFIG.extraPrice+' ₽</p><label class="rad"><input type="radio" name="xr" data-xon="'+e.id+'" value="1"'+(o.extras[e.id]===true?' checked':'')+'><i></i>Добавить в заказ</label><label class="rad"><input type="radio" name="xr" data-xon="'+e.id+'" value="0"'+(o.extras[e.id]===false?' checked':'')+'><i></i>Не добавлять</label>'+f+'</div><div class="xr">'+[1,2,3,4].map(function(n){return imgOver('extras/'+e.id+'/'+n,'','position:static;width:100%;border-radius:.875rem;display:block')}).join('')+'</div></div>';}
-  if(step===STEPS.length-1)h='<h1>Заявка готова</h1><p class="hint">Проверь текст и нажми «Отправить заявку». Она сразу придёт мне, копировать ничего не нужно. Я напишу тебе по указанному контакту.</p><pre class="sum">'+esc(summary())+'</pre>'+(sentId?'<div class="okbox"><b>✓ Заявка №'+esc(sentId)+' отправлена</b><span>Я получил её и скоро напишу тебе ('+esc(o.contact)+'). Если хочешь побыстрее, напиши мне в Telegram и назови номер заявки.</span></div>'+(sentBot?'<div class="okbox"><b>Открываю Telegram…</b><span>Нажми «Запустить» в боте: когда сборка будет готова, она придёт тебе туда автоматически. Если Telegram не открылся, <a href="'+botLink()+'" style="color:var(--accent);text-decoration:underline">нажми сюда</a>.</span></div>':''):'')+(sendErr&&!sentId?'<div class="err">'+sendErr+'</div>':'')+(sentId?'':promoBlock())+'<div class="row-btns">'+(sentId?'':'<button class="btn" id="send" style="font-size:1.1rem;padding:1rem 2.2rem"'+(sending?' disabled':'')+'>'+(sending?'Отправляю…':'Отправить заявку')+' →</button>')+'<button class="btn ghost" id="copy">'+(copied?'Скопировано ✓':'Скопировать заявку')+'</button><a class="btn ghost" href="'+CONFIG.tg+'" target="_blank" rel="noopener">Написать в Telegram</a><a class="btn ghost" href="'+CONFIG.vk+'" target="_blank" rel="noopener">VK</a></div>'+(sendErr&&!sentId?'<p class="small">Если не отправляется: <a href="#" id="order" style="color:var(--accent);text-decoration:underline">открыть Telegram с готовым текстом</a>.</p>':'');
+  if(step===STEPS.length-1)h='<h1>Заявка готова</h1><p class="hint">Всё готово. Нажми «Отправить заявку»: она сразу придёт мне, и я напишу тебе по указанному контакту.</p>'+orderCards(c)+(sentId?'<div class="okbox"><b>✓ Заявка №'+esc(sentId)+' отправлена</b><span>Я получил её и скоро напишу тебе ('+esc(o.contact)+'). Если хочешь побыстрее, напиши мне в Telegram и назови номер заявки.</span></div>'+(sentBot?'<div class="okbox"><b>Открываю Telegram…</b><span>Нажми «Запустить» в боте: когда сборка будет готова, она придёт тебе туда автоматически. Если Telegram не открылся, <a href="'+botLink()+'" style="color:var(--accent);text-decoration:underline">нажми сюда</a>.</span></div>':''):'')+(sendErr&&!sentId?'<div class="err">'+sendErr+'</div>':'')+(sentId?'':promoBlock())+'<div class="row-btns">'+(sentId?'':'<button class="btn" id="send" style="font-size:1.1rem;padding:1rem 2.2rem"'+(sending?' disabled':'')+'>'+(sending?'Отправляю…':'Отправить заявку')+' →</button>')+'<a class="btn ghost" href="'+CONFIG.tg+'" target="_blank" rel="noopener">Написать в Telegram</a><a class="btn ghost" href="'+CONFIG.vk+'" target="_blank" rel="noopener">VK</a></div>'+(sendErr&&!sentId?'<p class="small">Если не отправляется: <a href="#" id="order" style="color:var(--accent);text-decoration:underline">открыть Telegram с готовым текстом</a>.</p>':'');
   return h;
+}
+
+
+// ---------- перекраска PNG (рамки, лого, кулак) под выбранный цвет ----------
+var tintCache={};
+function hexRgb(h){h=String(h).replace('#','');if(h.length===3)h=h.replace(/./g,'$&$&');return [parseInt(h.substr(0,2),16),parseInt(h.substr(2,2),16),parseInt(h.substr(4,2),16)]}
+function recolorData(d,T){
+  var tr=T[0],tg=T[1],tb=T[2];
+  for(var i=0;i<d.length;i+=4){
+    if(!d[i+3])continue;
+    var r=d[i],g=d[i+1],b=d[i+2],mx=r>g?(r>b?r:b):(g>b?g:b),mn=r<g?(r<b?r:b):(g<b?g:b),df=mx-mn;
+    if(df<26||!mx)continue;
+    var h=mx===r?((g-b)/df)*60:(mx===g?(b-r)/df*60+120:(r-g)/df*60+240);if(h<0)h+=360;
+    if(h>34&&h<318)continue;                       // красно-розовые оттенки: это и есть цвет сборки
+    var w=(df/mx-0.14)/0.2;w=w<0?0:(w>1?1:w);if(!w)continue;
+    var f=(0.299*r+0.587*g+0.114*b)/255/0.55;f=f<0.12?0.12:(f>1.7?1.7:f);
+    var nr=tr*f,ng=tg*f,nb=tb*f,m=nr>ng?(nr>nb?nr:nb):(ng>nb?ng:nb);
+    if(m>255){var k=Math.min(1,(m-255)/255),sc=255/m;nr=nr*sc+(255-nr*sc)*k*.6;ng=ng*sc+(255-ng*sc)*k*.6;nb=nb*sc+(255-nb*sc)*k*.6}
+    d[i]=r+(nr-r)*w;d[i+1]=g+(ng-g)*w;d[i+2]=b+(nb-b)*w;
+  }
+}
+function tintImg(im){
+  var c=colorHex();
+  if(!im.dataset.src0){if(im.src.indexOf('data:')===0)return;im.dataset.src0=im.src}
+  if(!c){im.classList.add('tinted');return}
+  var key=im.dataset.src0+'|'+c.toLowerCase();
+  if(tintCache[key]){if(im.src!==tintCache[key])im.src=tintCache[key];im.classList.add('tinted');return}
+  try{
+    var W=im.naturalWidth,H=im.naturalHeight;if(!W||!H){im.classList.add('tinted');return}
+    var sc=W>900?900/W:1,cv=document.createElement('canvas');cv.width=Math.round(W*sc);cv.height=Math.round(H*sc);
+    var cx=cv.getContext('2d');cx.drawImage(im,0,0,cv.width,cv.height);
+    var id=cx.getImageData(0,0,cv.width,cv.height);recolorData(id.data,hexRgb(c));cx.putImageData(id,0,0);
+    tintCache[key]=cv.toDataURL('image/png');im.src=tintCache[key];
+  }catch(_){}
+  im.classList.add('tinted');
+}
+card.addEventListener('load',function(e){var im=e.target;if(im&&im.tagName==='IMG'&&im.dataset&&im.dataset.tint)tintImg(im)},true);
+function retintAll(){var l=card.querySelectorAll('img[data-tint]');for(var i=0;i<l.length;i++){if(l[i].complete&&l[i].naturalWidth)tintImg(l[i])}}
+
+// ---------- проверка кулака на худе ----------
+var fistLocal='';
+function fistPreview(c){
+  var u=fistLocal||(/^https?:\/\//i.test(o.links.fist||'')?o.links.fist:'');
+  return '<div class="fprev"><div class="fp-t">Проверь свою картинку на худе</div><div class="fp-stage" style="--fc:'+c+'">'+frameSvg((o.frame||1)-1,c,1)+'<div class="fp-c" id="fpc">'+(u?fistImgTag(u):'<span>твой кулак</span>')+'</div></div><div class="fp-b"><label class="btn ghost fp-up">Проверить файл с компьютера<input type="file" accept="image/*" hidden id="fistfile"></label>'+(fistLocal?'<button type="button" class="btn ghost" id="fistclear">Убрать</button>':'')+'</div><p class="small">Вставь ссылку выше или выбери файл: он нигде не сохраняется и нужен только для проверки. В заявку уйдёт ссылка.</p></div>'
+}
+function fistImgTag(u){return '<img src="'+esc(u)+'" alt="" onerror="this.parentNode.classList.add(\'bad\')" onload="this.parentNode.classList.remove(\'bad\')">'}
+function updFist(){var b=document.getElementById('fpc');if(!b)return;var u=fistLocal||(/^https?:\/\//i.test(o.links.fist||'')?o.links.fist:'');b.classList.remove('bad');b.innerHTML=u?fistImgTag(u):'<span>твой кулак</span>'}
+
+
+function orderCards(c){
+  var H=isHud(),L=[];
+  L.push(['Контакт',esc(o.contact||'—')]);
+  L.push(['Цвет',c?'<i class="sw" style="background:'+c+'"></i>'+hexU(c):'—']);
+  L.push(['Рамка',o.frame?'№ '+o.frame:'—']);
+  L.push(['Радар',esc(o.radar||'—')]);
+  L.push(['Лого',o.logo?'№ '+o.logo:'—']);
+  if(!H){L.push(['Графика',esc((o.gfx||'—').replace(/^Графика /,''))]);L.push(['Прицел',esc(o.cross||'—')])}
+  var gw=CONFIG.weaponCats.map(function(w){var a=o.w[w.id];return a&&a.length?w.short+' № '+a[0]:''}).filter(Boolean).join(', ');
+  L.push(['Пушки в худе',esc(gw||'—')]);
+  var ex=picked().map(function(e){return esc(e.title)}).join(', ');
+  L.push(['Допы',ex||'без допов']);
+  return '<div class="ocards">'+L.map(function(x,i){return '<div class="oc" style="--i:'+i+'"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'}).join('')+'</div>'
 }
 
 function fistSvg(c){return '<svg viewBox="0 0 100 100"><defs><clipPath id="fp"><circle cx="50" cy="50" r="44"/></clipPath></defs><image href="/brand/avatar.jpg" x="6" y="6" width="88" height="88" clip-path="url(#fp)" preserveAspectRatio="xMidYMid slice"/><circle cx="50" cy="50" r="44" fill="none" stroke="'+c+'" stroke-width="4"/></svg>'}
@@ -342,11 +445,12 @@ function render(keepFocus){
   var VV=vis();document.querySelector('#prog i').style.width=((VV.indexOf(step)+1)/VV.length*100)+'%';
   document.getElementById('stepLabel').textContent=lbl(step);
   document.getElementById('price').textContent='Итого '+total()+' ₽';
+  if(window.__lt!==undefined&&window.__lt!==total()){['price','rprice'].forEach(function(id){var e=document.getElementById(id);e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')})}window.__lt=total();
   document.getElementById('prev').disabled=step===0;
   var nx=document.getElementById('next');
   nx.textContent=step===last?'Начать заново':(nv(step,1)===last?'К заявке →':'Далее →');
   nx.className=step===last?'btn ghost':'btn';
-  renderRail();
+  renderRail();retintAll();
   if(!keepFocus)scroller.scrollTop=0;
   fit();
 }
@@ -379,13 +483,14 @@ card.addEventListener('click',function(e){
     else if(t.id==='send'){sendOrder();return}
   else if(t.id==='promoapply'){applyPromo();return}
   else if(t.id==='order'){copyText(summary());window.open('https://t.me/share/url?url='+encodeURIComponent(' ')+'&text='+encodeURIComponent(summary()),'_blank','noopener');return}
+  else if(t.id==='fistclear'){if(fistLocal)URL.revokeObjectURL(fistLocal);fistLocal='';render(1);return}
   else if(t.id==='copy'){var txt=summary();(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).catch(function(){var a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(_){}a.remove()}).then(function(){copied=true;render(1);setTimeout(function(){copied=false;if(step===STEPS.length-1)render(1)},2500)})}
 });
 card.addEventListener('input',function(e){
   var t=e.target;
   if(t.dataset.k){o[t.dataset.k]=t.value;if(t.dataset.k==='color'){}}
   else if(t.dataset.ef){o.ef[t.dataset.ef]=t.value}
-  else if(t.dataset.lk){o.links[t.dataset.lk]=t.value}
+  else if(t.dataset.lk){o.links[t.dataset.lk]=t.value;if(t.dataset.lk==='fist'){fistLocal='';updFist()}}
   else if(t.dataset.pc){promoCode=t.value.trim().toUpperCase();promoErr=''}
 });
 card.addEventListener('click',function(e){var a=e.target.closest('a#order');if(a){e.preventDefault();copyText(summary());window.open('https://t.me/share/url?url='+encodeURIComponent(' ')+'&text='+encodeURIComponent(summary()),'_blank','noopener')}});
@@ -396,7 +501,7 @@ function botLink(){return 'https://t.me/'+encodeURIComponent(sentBot)+'?start='+
 function sendOrder(){if(sending)return;sending=true;sendErr='';render(1);
   fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:summary(),contact:o.contact,hp:'',total:total(),promo:(promo&&promo.code===promoCode)?promoCode:''})}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {s:r.status,j:j}})}).then(function(x){sending=false;
     if(x.j&&x.j.ok){sentId=x.j.id;sentBot=x.j.bot||'';if(sentBot)setTimeout(function(){try{(window.top||window).location.href=botLink()}catch(_){location.href=botLink()}},400)}else if(x.j&&x.j.error==='bad_promo'){sendErr='Промокод не подошёл (закончился или введён неверно). Очисти поле промокода или проверь его.';promo=null}else if(x.j&&x.j.error==='banned'){sendErr='Заявка отклонена. Если это ошибка, напиши мне в Telegram.'}else if(x.j&&x.j.error==='duplicate'){sendErr='Такая заявка уже отправлена. Проверь Telegram или напиши мне.'}else if(x.j&&x.j.error==='empty'){sendErr='Заявка пустая: выбери хотя бы цвет.'}else if(x.s===429){sendErr='Слишком много заявок подряд. Подожди несколько минут или напиши мне в Telegram.'}else if(x.s===503){sendErr='Автоматическая отправка ещё не настроена. Воспользуйся запасным способом ниже.'}else{sendErr='Не удалось отправить заявку. Попробуй ещё раз или воспользуйся запасным способом ниже.'}render(1)}).catch(function(){sending=false;sendErr='Нет связи с сервером. Попробуй ещё раз или воспользуйся запасным способом ниже.';render(1)})}
-card.addEventListener('change',function(e){var t=e.target;if(t.dataset.xon){o.extras[t.dataset.xon]=t.value==='1';render(1);return}if(t.dataset.ef)o.ef[t.dataset.ef]=t.value;});
+card.addEventListener('change',function(e){var t=e.target;if(t.id==='fistfile'){var f=t.files&&t.files[0];if(f){if(fistLocal)URL.revokeObjectURL(fistLocal);fistLocal=URL.createObjectURL(f);render(1)}return}if(t.dataset.xon){o.extras[t.dataset.xon]=t.value==='1';render(1);return}if(t.dataset.ef)o.ef[t.dataset.ef]=t.value;});
 // выход: сообщаем родительской странице (если открыто во фрейме) или возвращаемся назад
 function exit(){if(window.parent!==window)window.parent.postMessage({type:'builder-close'},'*');else if(history.length>1)history.back();else location.href='/'}
 document.getElementById('rsteps').addEventListener('click',function(e){var b=e.target.closest('[data-goto]');if(!b||b.disabled)return;var i=+b.dataset.goto;if(i>step&&error()){tried=true;render(1);return}tried=false;step=i;render()});
@@ -416,7 +521,7 @@ function openLb(k){closeLb();var q=k.split(':'),c=CONFIG.weaponCats.filter(funct
 document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('lb'))closeLb();else exit()}});
 /* если клиент вошёл через Telegram: подставляем контакт и показываем, что сборка придёт в бота */
 var me=null;
-fetch('/api/me',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.user){me=j.user;if(!o.contact&&me.username)o.contact='@'+me.username;if(j.promo&&!promoCode){promoCode=j.promo.code;render(1);applyPromo()}else render(1)}}).catch(function(){});
+fetch('/api/me',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.user){me=j.user;if(!o.contact){if(j.profile&&j.profile.contact)o.contact=j.profile.contact;else if(me.username)o.contact='@'+me.username}if(j.promo&&!promoCode){promoCode=j.promo.code;render(1);applyPromo()}else render(1)}}).catch(function(){});
 /* сохранение выбора: если закрыл вкладку, всё остаётся (хранится только в этом браузере) */
 var SK='nw_builder_v1';
 function saveState(){try{if(sentId)localStorage.removeItem(SK);else localStorage.setItem(SK,JSON.stringify({o:o,step:step,maxStep:maxStep,promoCode:promoCode}))}catch(_){}}

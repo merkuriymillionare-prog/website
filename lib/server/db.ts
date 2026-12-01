@@ -376,3 +376,20 @@ export async function recordLogin(u: { id: string; name: string; username?: stri
     /* не критично */
   }
 }
+
+// Профиль клиента в личном кабинете: ник, о себе, контакт по умолчанию, акцентный цвет, своя аватарка
+export type Profile = { nick?: string; bio?: string; contact?: string; accent?: string; ava?: number }
+export async function getProfile(id: string): Promise<Profile> {
+  const v = await cmd(['GET', `prof:${id}`])
+  try { return v ? (JSON.parse(v) as Profile) : {} } catch { return {} }
+}
+export async function setProfile(id: string, p: Profile) {
+  await cmd(['SET', `prof:${id}`, JSON.stringify(p)])
+}
+export async function setUserAvatar(id: string, dataUrl: string | null) {
+  if (dataUrl) await cmd(['SET', `uava:${id}`, dataUrl])
+  else await cmd(['DEL', `uava:${id}`])
+}
+export async function getUserAvatar(id: string): Promise<string | null> {
+  return (await cmd(['GET', `uava:${id}`])) || null
+}

@@ -15,7 +15,9 @@ const EMAIL = 'mailto:nelacostework@gmail.com'
 const VK = 'https://vk.ru/nelacostework'
 
 type View = 'home' | 'news' | 'builds' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews' | 'account'
-type Me = { id: string; name: string; username?: string; photo?: string }
+type Me = { id: string; name: string; username?: string; photo?: string; tgName?: string }
+type Prof = { nick?: string; bio?: string; contact?: string; accent?: string; ava?: number }
+const ACCENTS = ['#ffffff', '#ff6b81', '#ff9f43', '#feca57', '#1dd1a1', '#48dbfb', '#5f7cff', '#c56cf0']
 type MyOrder = { id: string; status: string; final: number; createdAt: number }
 const ORDER_STATUS: Record<string, string> = { n: 'Новая', w: 'В работе', p: 'Оплачена', d: 'Готова', x: 'Отклонена' }
 const NAV: [View, string][] = [
@@ -64,7 +66,7 @@ export default function Page() {
   const [menu, setMenu] = useState(false)
   const [builderOpen, setBuilderOpen] = useState(false)
   const [builderMode, setBuilderMode] = useState<'full' | 'hud'>('full')
-  const openBuilder = (m: 'full' | 'hud' = 'full') => { setBuilderMode(m); setBuilderOpen(true) }
+  const openBuilder = (m: 'full' | 'hud' = 'full') => { window.location.href = m === 'hud' ? '/build/hud' : '/build' }
   const builderRef = useRef<HTMLDivElement>(null)
   const [builds, setBuilds] = useState<Build[]>(BUNDLED_BUILDS)
   const [reviews, setReviews] = useState<Review[]>(BUNDLED_REVIEWS)
@@ -78,6 +80,13 @@ export default function Page() {
   const [videoOn, setVideoOn] = useState(false)
   const [toast, setToast] = useState('')
   const [me, setMe] = useState<Me | null>(null)
+  const [prof, setProf] = useState<Prof>({})
+  const [setNick, setSetNick] = useState('')
+  const [setBio, setSetBio] = useState('')
+  const [setContact, setSetContact] = useState('')
+  const [setMsg, setSetMsg] = useState('')
+  const [setBusy, setSetBusy] = useState(false)
+  const avaFile = useRef<HTMLInputElement>(null)
   const [meBot, setMeBot] = useState('')
   const [meReady, setMeReady] = useState(false)
   const [myOrders, setMyOrders] = useState<MyOrder[] | null>(null)
@@ -112,11 +121,52 @@ export default function Page() {
     try { localStorage.setItem('nw-favs', JSON.stringify(favs)) } catch {}
   }, [favs, favsLoaded])
 
+  const applyProf = (p: Prof, u?: Me | null) => {
+    setProf(p)
+    setSetNick(p.nick || '')
+    setSetBio(p.bio || '')
+    setSetContact(p.contact || (u?.username ? `@${u.username}` : ''))
+  }
+  const saveProf = async (patch: Record<string, unknown>, ok = 'Сохранено.') => {
+    setSetBusy(true)
+    setSetMsg('')
+    try {
+      const r = await fetch('/api/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
+      const j = await r.json().catch(() => ({}))
+      if (j.ok) {
+        const m = await fetch('/api/me', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)
+        if (m) { setMe(m.user || null); applyProf(m.profile || {}, m.user) }
+        setSetMsg(ok)
+      } else setSetMsg(j.error === 'bad_image' ? 'Картинка не подошла. Возьми JPG или PNG.' : 'Не удалось сохранить, попробуй ещё раз.')
+    } finally {
+      setSetBusy(false)
+    }
+  }
+  const pickAvatar = (f?: File | null) => {
+    if (!f || !f.type.startsWith('image/')) return
+    const url = URL.createObjectURL(f)
+    const im = new Image()
+    im.onload = () => {
+      const S = 256
+      const c = document.createElement('canvas')
+      c.width = S
+      c.height = S
+      const x = c.getContext('2d')
+      if (!x) return
+      const m = Math.min(im.width, im.height)
+      x.drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, S, S)
+      URL.revokeObjectURL(url)
+      saveProf({ avatar: c.toDataURL('image/jpeg', 0.85) }, 'Аватарка обновлена.')
+    }
+    im.onerror = () => setSetMsg('Не удалось открыть картинку.')
+    im.src = url
+  }
+
   // кто вошёл через Telegram
   useEffect(() => {
     fetch('/api/me', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((j) => { setMe(j.user || null); setMeBot(j.bot || ''); setMyPromo(j.promo || null) })
+      .then((j) => { setMe(j.user || null); setMeBot(j.bot || ''); setMyPromo(j.promo || null); applyProf(j.profile || {}, j.user) })
       .catch(() => {})
       .finally(() => setMeReady(true))
   }, [])
@@ -134,7 +184,7 @@ export default function Page() {
       if (j.ok) {
         setCode('')
         const m = await fetch('/api/me', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)
-        if (m) { setMe(m.user || null); setMyPromo(m.promo || null) }
+        if (m) { setMe(m.user || null); setMyPromo(m.promo || null); applyProf(m.profile || {}, m.user) }
       } else setCodeErr(j.error === 'too_many' ? 'Слишком много попыток. Подожди 10 минут.' : j.error === 'no_db' ? 'Вход пока недоступен.' : 'Код неверный или устарел. Получи новый в боте командой /login.')
     } finally {
       setCodeBusy(false)
@@ -155,6 +205,14 @@ export default function Page() {
     setMe(null)
     setMyOrders(null)
   }
+
+  // плавное появление блоков при прокрутке
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } }), { threshold: 0.08 })
+    const t = setTimeout(() => document.querySelectorAll('.u-build,.u-review,.u-post,.u-stat,.u-panel,.u-card').forEach((el) => { if (!el.classList.contains('rv')) { el.classList.add('rv'); io.observe(el) } }), 60)
+    return () => { clearTimeout(t); io.disconnect() }
+  })
 
   // вкладка запоминается в адресе (#builds)
   useEffect(() => {
@@ -318,7 +376,7 @@ export default function Page() {
                 <h1>Сборки и HUD’ы для CRMP</h1>
                 <p>Готовые сборки: скачал и играешь. Или соберу под тебя: твой цвет, радар, логотип и графика. RADMIR-HUDLoader снимает лимиты на HUD’ы.</p>
                 <div className="u-cta">
-                  <button className="u-btn big" onClick={() => setBuilderOpen(true)}>Заказать сборку</button>
+                  <button className="u-btn big" onClick={() => openBuilder('full')}>Заказать сборку</button>
                   <button className="u-btn big line" onClick={() => go('builds')}>Смотреть каталог</button>
                 </div>
               </div>
@@ -330,7 +388,7 @@ export default function Page() {
                   { h: 'Готовые сборки', p: `${builds.length} сборок: бесплатные и платные.`, img: '/screenshots/invicta-own-crmp.webp', to: 'builds' as View },
                   { h: 'RADMIR-HUDLoader', p: 'Безлимитные HUD’ы, приватные PNG и PSD, обучение.', img: '/screenshots/hatoyama-let-s-take-out-all-the-opps.webp', to: 'hud' as View },
                 ] as { h: string; p: string; img: string; to?: View; builder?: boolean }[]).map((t) => (
-                  <button key={t.h} className="u-tile" style={{ backgroundImage: `url(${t.img})` }} onClick={() => (t.builder ? setBuilderOpen(true) : go(t.to as View))}>
+                  <button key={t.h} className="u-tile" style={{ backgroundImage: `url(${t.img})` }} onClick={() => (t.builder ? openBuilder('full') : go(t.to as View))}>
                     <h3>{t.h}</h3>
                     <p>{t.p}</p>
                     <span className="go">Открыть →</span>
@@ -577,16 +635,41 @@ export default function Page() {
             )}
             {me && (
               <>
-                <div className="u-panel u-me">
-                  <div className="u-me-ava" style={me.photo ? { backgroundImage: `url(${me.photo})` } : undefined}>{me.photo ? '' : me.name.charAt(0).toUpperCase()}</div>
+                <div className="u-panel u-me" style={prof.accent ? ({ ['--ua' as string]: prof.accent } as React.CSSProperties) : undefined}>
+                  <button className="u-me-ava edit" onClick={() => avaFile.current?.click()} style={me.photo ? { backgroundImage: `url(${me.photo})` } : undefined} aria-label="Сменить аватарку">
+                    {me.photo ? '' : me.name.charAt(0).toUpperCase()}
+                    <i>Сменить</i>
+                  </button>
                   <div>
                     <h2 style={{ marginBottom: 2 }}>{me.name}</h2>
                     <p>{me.username ? `@${me.username}` : `id ${me.id}`}</p>
+                    {prof.bio && <p className="u-bio">{prof.bio}</p>}
                   </div>
                   <div className="u-me-act">
-                    <button className="u-btn" onClick={() => setBuilderOpen(true)}>Собрать сборку</button>
+                    <button className="u-btn" onClick={() => openBuilder('full')}>Собрать сборку</button>
                     <button className="u-btn ghost" onClick={logout}>Выйти</button>
                   </div>
+                </div>
+                <div className="u-panel">
+                  <h2>Настройки профиля</h2>
+                  <input ref={avaFile} type="file" accept="image/*" hidden onChange={(e) => { pickAvatar(e.target.files?.[0]); e.target.value = '' }} />
+                  <div className="u-set">
+                    <label>Ник на сайте<input className="u-codein small" maxLength={32} placeholder={me.tgName || 'Как к тебе обращаться'} value={setNick} onChange={(e) => setSetNick(e.target.value)} /></label>
+                    <label>Контакт по умолчанию<input className="u-codein small" maxLength={80} placeholder="@username или ссылка VK" value={setContact} onChange={(e) => setSetContact(e.target.value)} /></label>
+                    <label className="wide">О себе<input className="u-codein small" maxLength={160} placeholder="Например: играю на Radmir, 03 сервер" value={setBio} onChange={(e) => setSetBio(e.target.value)} /></label>
+                  </div>
+                  <div className="u-set-row">
+                    <span>Цвет профиля</span>
+                    <div className="u-sw">
+                      {ACCENTS.map((c) => <button key={c} className={(prof.accent || ACCENTS[0]) === c ? 'on' : ''} style={{ background: c }} aria-label={c} onClick={() => saveProf({ accent: c }, 'Цвет сохранён.')} />)}
+                    </div>
+                  </div>
+                  <div className="u-me-act" style={{ marginLeft: 0, marginTop: '1rem' }}>
+                    <button className="u-btn" disabled={setBusy} onClick={() => saveProf({ nick: setNick, bio: setBio, contact: setContact })}>{setBusy ? 'Сохраняю…' : 'Сохранить'}</button>
+                    <button className="u-btn ghost" onClick={() => avaFile.current?.click()}>Загрузить аватарку</button>
+                    {prof.ava && <button className="u-btn ghost" onClick={() => saveProf({ avatar: null }, 'Вернули аватарку из Telegram.')}>Убрать свою</button>}
+                  </div>
+                  {setMsg && <p className="u-toast" key={setMsg}>{setMsg}</p>}
                 </div>
                 <div className="u-panel">
                   <h2>Промокод</h2>
