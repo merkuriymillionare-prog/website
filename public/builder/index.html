@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Собрать свою сборку — NELACOSTE WORK</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap&subset=cyrillic" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap&subset=cyrillic" rel="stylesheet">
 <style>
 :root{--ink:#f6e6e4;--ink2:#bf9fa3;--bg:#0f0709;--panel:#170b0f;--panel2:#22121a;--line:#3a2229;--accent:#f08a96;--hot:#ff6f7d;--gold:#f3c77a;--grad:linear-gradient(100deg,#8e2f44,#e0566b);color-scheme:dark}
@@ -127,6 +128,42 @@ textarea.in{resize:vertical}
 @media(max-width:1000px){.wg{grid-template-columns:repeat(6,1fr)!important}#app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}#rail{flex-direction:row;align-items:center;padding:.6rem 1rem;background:#150a0e}#rail .rb,#rsteps,.rc2{display:none}.rn b{font-size:1.6rem}.rn{flex:1}.rp{border:0;padding:0}#ghost{display:none}.xp{grid-template-columns:1fr}.gfx{grid-template-columns:repeat(2,1fr)}.pick4{grid-template-columns:repeat(2,1fr)!important}.xh{grid-template-columns:repeat(6,1fr)}.wg{grid-template-columns:repeat(8,1fr)}#close{top:.5rem;right:.6rem;width:2.2rem;height:2.2rem}}
 @media(max-width:700px){#foot{padding:.7rem 1rem}.soc,.price{display:none}#next{white-space:nowrap;padding:.8rem 1.4rem}.meta{font-size:.75rem}.btn.sq{width:2.8rem;height:2.8rem}#scroll{padding:1.1rem 1rem}h1{font-size:1.5rem}}
 @media(max-height:820px){.rb{margin-bottom:1rem}.rn b{font-size:2.4rem}}
+
+/* v45: минималистичный стиль, как на сайте */
+:root{--ink:#f5f5f7;--ink2:#8e8e93;--bg:#000;--panel:#0c0c0d;--panel2:#141415;--line:rgba(255,255,255,.1);--accent:#e8909a;--hot:#f5f5f7;--gold:#d1d1d6;--grad:#f5f5f7}
+body{font-family:Inter,-apple-system,'Helvetica Neue',Arial,sans-serif;letter-spacing:-.011em;-webkit-font-smoothing:antialiased}
+h1,.rb b,.rn b,.rp b,.rc2 b,#ghost,.price,.code b,.how b,.btn{font-family:Inter,-apple-system,'Helvetica Neue',Arial,sans-serif}
+h1{font-weight:600;letter-spacing:-.03em;text-transform:none}
+.rb b{font-weight:600;letter-spacing:-.01em}
+#rail{background:linear-gradient(180deg,rgba(0,0,0,.5) 0,#050505 15rem),url(/brand/banner.webp) top center/auto 15rem no-repeat,#050505}
+.rb img{border:1px solid var(--line)}
+.rn b{background:none;-webkit-text-fill-color:#f5f5f7;color:#f5f5f7;font-weight:600;letter-spacing:-.04em}
+#rsteps button.done b{background:#f5f5f7;color:#000}
+#rsteps button.on{background:rgba(255,255,255,.07);border-left-color:#f5f5f7}
+#ghost{-webkit-text-stroke:2px rgba(255,255,255,.035)}
+#prog i{background:#f5f5f7}
+.price,.rp b{color:var(--ink);font-weight:600}
+.kick{color:var(--ink2);font-weight:600}
+label.l{color:var(--ink2);font-weight:600;font-size:.8rem;letter-spacing:.02em}
+.opt.on{background:rgba(255,255,255,.07)}
+.opt.on::after,.gc.on::after{background:#f5f5f7;color:#000}
+.wt.on{background:#f5f5f7;color:#000}.wt.on::after{color:#000}
+.wsel b{color:var(--ink)}
+.rad input:checked+i::after{background:#f5f5f7}
+.how div{border-top:1px solid var(--line);border-radius:1rem}
+.iw>img{background:#0c0c0d}
+.btn{background:#f5f5f7;color:#000;font-weight:550;letter-spacing:-.01em;border-radius:.8rem;font-size:.85rem}
+.btn:hover{transform:none;opacity:.86}
+.btn.ghost{background:rgba(255,255,255,.05);color:var(--ink);border:1px solid rgba(255,255,255,.16)}
+.btn.ghost:hover{opacity:1;background:rgba(255,255,255,.09)}
+.err{color:#ff8a8a}
+.okbox{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.18)}.okbox b{color:var(--ink)}
+.modes .opt b{font-weight:600}
+.opt:hover,.wt:hover,.gc:hover{border-color:rgba(255,255,255,.3)}
+.opt,.gc{transition:border-color .15s}.opt:hover,.gc:hover{transform:none}
+#close:hover{background:#1c1c1e}
+.pgb:hover:not(:disabled){border-color:rgba(255,255,255,.3)}
+.pg button.on{outline-color:#f5f5f7}
 </style>
 </head>
 <body>
@@ -153,9 +190,9 @@ textarea.in{resize:vertical}
 <script>
 // ===== НАСТРОЙКИ: меняй здесь =====
 var CONFIG = {
-  basePrice: 400,              // базовая цена сборки, ₽
-  extraPrice: 200,             // цена одного допа, ₽
-  hudPrice: 200,               // цена заказа «Только HUD», ₽
+  basePrice: 350,              // базовая цена сборки, ₽
+  extraPrice: 150,             // цена одного допа, ₽
+  hudPrice: 150,               // цена заказа «Только HUD», ₽
   hudExtras: ['recolor','logo','kiosk','speedo','capt'], // допы, доступные в режиме «Только HUD» (интерфейсы)
   tg: 'https://t.me/nelacostework?direct',
   vk: 'https://vk.ru/nelacostework',
@@ -163,22 +200,22 @@ var CONFIG = {
   radars: ['Прямоугольник','Овал','Круглый','Квадратный'],
   // картинки графики: замени на свои скриншоты (положи в /public/builder/img и поменяй пути)
   graphics: [
-    {t:'Графика #1',img:'/screenshots/nelacoste-the-coolest-modification.webp'},
-    {t:'Графика #2',img:'/screenshots/blue-gta-333-fps.webp'},
-    {t:'Графика #3',img:'/screenshots/beige-gta.webp'},
-    {t:'Графика #4',img:'/screenshots/samp-style-gta.webp'},
+    {t:'ENB (сильные ПК)',img:'/screenshots/nelacoste-the-coolest-modification.webp'},
+    {t:'ENB (средние ПК)',img:'/screenshots/blue-gta-333-fps.webp'},
+    {t:'Улучшенная графика от Radmir',img:'/screenshots/beige-gta.webp'},
+    {t:'Стандартная графика от Radmir',img:'/screenshots/samp-style-gta.webp'},
     {t:'Графика #5',img:'/screenshots/whiterz-gta.webp'},
     {t:'Графика #6',img:'/screenshots/culture-soulrage-gta.webp'},
     {t:'Графика #7',img:'/screenshots/exshade-own-the-night.webp'},
     {t:'Графика #8 (гетто-стиль)',img:'/screenshots/external-the-scariets-dark-streets.webp'},
-    {t:'Улучшенная графика от Radmir #9',img:'/screenshots/invicta-purple-gta.webp'},
+    {t:'Графика #9 (гетто-стиль)',img:'/screenshots/invicta-purple-gta.webp'},
     {t:'Графика #10 (гетто-стиль)',img:'/screenshots/hatoyama-let-s-take-out-all-the-opps.webp'}
   ],
   radarImg: '/screenshots/nelacoste-the-coolest-modification.webp', // фон карты в примерах радара
   weaponCats: [
     {id:'deagle',short:'Дигл',title:'Дигл в худ: Desert Eagle',n:315},
-    {id:'shotgun',short:'Шотган',title:'Шотган в худ',n:200},
-    {id:'m4',short:'M4',title:'M4 в худ',n:200}
+    {id:'shotgun',short:'Шотган',title:'Шотган в худ',n:100},
+    {id:'m4',short:'M4',title:'M4 в худ',n:100}
   ],
   extras: [
     {id:'handswap',title:'Заменка оружия в руке',desc:'Заменю модель оружия в руке на ту, что ты выбрал (Дигл, Шотган, M4), а не только картинку в худе.'},
