@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { consumeLoginCode, dbOn, hit } from '@/lib/server/db'
+import { consumeLoginCode, dbOn, hit, recordLogin } from '@/lib/server/db'
 import { cookieHeader, signSession } from '@/lib/server/session'
 
 // Вход по коду из бота: пользователь пишет боту /login, получает 6 цифр и вводит их на сайте.
@@ -19,6 +19,7 @@ export async function POST(req: Request) {
     if ((await hit(`logincode:${ip}`, 600)) > 8) return NextResponse.json({ ok: false, error: 'too_many' }, { status: 429 })
     const u = await consumeLoginCode(code)
     if (!u) return NextResponse.json({ ok: false, error: 'wrong' }, { status: 400 })
+    await recordLogin(u, 'код')
     const res = NextResponse.json({ ok: true, user: u })
     res.headers.append('Set-Cookie', cookieHeader(signSession(u)))
     return res

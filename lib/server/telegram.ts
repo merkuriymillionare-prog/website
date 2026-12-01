@@ -67,6 +67,7 @@ export function keyboard(contact: string, id: string, finished = false) {
   const url = contactUrl(contact)
   if (url) rows.push([{ text: '✉️ Написать клиенту', url }])
   rows.push([{ text: '📦 Отправить сборку клиенту', callback_data: `dl:${id}` }])
+  if (!finished) rows.push([{ text: '💫 Запросить оплату Stars', callback_data: `pay:${id}` }])
   if (!finished) {
     rows.push([
       { text: STATUS.w, callback_data: `st:w:${id}` },
@@ -115,3 +116,8 @@ export const REVIEW_ASK =
 export const starsKeyboard = (id: string) => ({
   inline_keyboard: [[1, 2, 3, 4, 5].map((n) => ({ text: '★'.repeat(n), callback_data: `rv:${id}:${n}` }))],
 })
+
+// ---- оплата Telegram Stars ----
+// STAR_RUB — сколько рублей считаем за одну звезду (по умолчанию 1.5). Меняй в Vercel, чтобы цены сходились с реальностью.
+export const starRub = () => Math.max(0.1, Number(process.env.STAR_RUB) || 1.5)
+export const starsFor = (rub: number) => Math.max(1, Math.ceil(rub / starRub()))

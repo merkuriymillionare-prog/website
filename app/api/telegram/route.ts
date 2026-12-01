@@ -1,12 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server'
 import {
-  ban, banKeyId, banKeyUser, checkPromoFor, countSubs, createLoginCode, hit, setAcctPromo, dbOn, dbPing, delPromo, delTemp, getFlag, getOrder, getPromo, getReview, getTemp, isBanned, listBans,
+  addLog, ban, banKeyId, banKeyUser, checkPromoFor, countSubs, createLoginCode, createLoginLink, hit, setAcctPromo, dbOn, dbPing, delPromo, delTemp, getFlag, getOrder, getPromo, getReview, getTemp, isBanned, listBans,
   listOrders, listUserOrders, listPromos, listReviews, listSubs, once, patchOrder, saveReview, setFlag, setPromo, setTemp, subscribe, unban, unsubscribe,
   type Order, type OrderStatus, type Promo,
 } from '@/lib/server/db'
 import {
-  AWAY_TEXT, BUSY_TEXT, CLIENT_MSG, REVIEW_ASK, STATUS, clientKeyboard, isWorkingNow, keyboard, starsKeyboard, tgCall, tgJson, tgRaw,
+  AWAY_TEXT, BUSY_TEXT, CLIENT_MSG, REVIEW_ASK, STATUS, clientKeyboard, isWorkingNow, keyboard, starsFor, starsKeyboard, tgCall, tgJson, tgRaw,
 } from '@/lib/server/telegram'
 
 // Webhook бота: кнопки статусов, команды владельца (/orders, /stats, /promo…) и переписка с клиентами.
@@ -35,7 +35,9 @@ export async function POST(req: Request) {
   const owner = String(process.env.TG_CHAT_ID)
   await ensureCommands(owner, false)
   try {
-    if (upd?.message) await handleMessage(upd.message, owner)
+    if (upd?.pre_checkout_query) await preCheckout(upd.pre_checkout_query)
+    else if (upd?.message?.successful_payment) await paid(upd.message, owner)
+    else if (upd?.message) await handleMessage(upd.message, owner)
     else if (upd?.callback_query) await handleCallback(upd.callback_query, owner)
   } catch (e) {
     console.error('telegram webhook error', e)
@@ -61,6 +63,7 @@ const OWNER_CMDS = [
   { command: 'subs', description: 'Сколько подписчиков' },
   { command: 'bans', description: 'Чёрный список' },
   { command: 'away', description: 'Автоответ «не на связи»' },
+  { command: 'refund', description: 'Вернуть Stars по заявке' },
   { command: 'db', description: 'Проверить базу' },
   { command: 'help', description: 'Справка' },
 ]
@@ -107,6 +110,14 @@ async function handleCallback(cb: any, owner: string) {
   }
 
   // «Отправить сборку клиенту»: ждём от тебя следующее сообщение со ссылкой и текстом
+  if (data.startsWith('pay:')) {
+    await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
+    const o = await getOrder(data.slice(4))
+    if (!o) return void (await send(owner, 'Заявка не найдена.'))
+    if (!o.clientChat) return void (await send(owner, 'Клиент ещё не запускал бота, счёт отправить некому. Попроси его нажать «Запустить» по ссылке после заявки.'))
+    const ok = await sendInvoice(o)
+    return void (await send(owner, ok ? `💫 Счёт на ${starsFor(o.final)} ⭐ отправлен клиенту (заявка №${o.id}).` : 'Не получилось отправить счёт. Проверь, что клиент не заблокировал бота.'))
+  }
   if (data.startsWith('dl:')) {
     const id = data.slice(3)
     if (!dbOn()) {
@@ -146,12 +157,14 @@ async function handleCallback(cb: any, owner: string) {
     const keys = [o.tgId || o.clientChat ? banKeyId((o.tgId || o.clientChat) as string) : '', /^(@|https?:\/\/t\.me\/|t\.me\/)/i.test(o.contact) ? banKeyUser(o.contact) : ''].filter(Boolean)
     if (!keys.length) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Нечего банить: нет id и ника' }))
     for (const k of keys) await ban(k)
+    await addLog('ban', `Бот: в чёрный список ${keys.join(', ')} (заявка ${o.id})`)
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'В чёрном списке' })
     await send(owner, `🚫 В чёрный список: ${keys.map((k) => k.replace(/^id:/, 'id ').replace(/^u:/, '@')).join(', ')}\nСнять: /unban ${keys[0].replace(/^id:/, '').replace(/^u:/, '@')}`)
     return
   }
   if (data.startsWith('ub:')) {
     await unban(data.slice(3))
+    await addLog('ban', `Бот: разбан ${data.slice(3)}`)
     await tgCall('editMessageText', { chat_id: chatId, message_id: cb.message.message_id, text: `✅ Разбанен: ${data.slice(3).replace(/^id:/, 'id ').replace(/^u:/, '@')}` })
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
     return
@@ -288,6 +301,16 @@ async function handleOwner(m: any, owner: string) {
   const [raw, ...args] = text.split(/\s+/)
   const cmd = raw.split('@')[0].toLowerCase()
 
+  if (cmd === '/refund') {
+    const id = (args[0] || '').toUpperCase()
+    const o = id ? await getOrder(id) : null
+    if (!o || !o.chargeId || !o.payerId) return void (await send(owner, 'Формат: /refund НОМЕР_ЗАЯВКИ. Вернуть можно только заявку, оплаченную Stars.'))
+    const r = await tgRaw('refundStarPayment', { user_id: Number(o.payerId), telegram_payment_charge_id: o.chargeId })
+    if (!r.ok) return void (await send(owner, 'Telegram не принял возврат. Возможно, он уже сделан.'))
+    await patchOrder(id, { status: 'x', paidAt: undefined, chargeId: undefined })
+    if (o.clientChat) await send(o.clientChat, `↩️ Оплата по заявке №${id} возвращена звёздами. Если нужны вопросы, напиши сюда.`)
+    return void (await send(owner, `↩️ Возврат по заявке №${id} выполнен, заявка отменена.`))
+  }
   if (cmd === '/setup') {
     await ensureCommands(owner, true)
     return void (await send(owner, '✅ Меню команд обновлено. Закрой и открой чат с ботом, если не видно: кнопка «Меню» слева от поля ввода.'))
@@ -308,7 +331,7 @@ async function handleOwner(m: any, owner: string) {
       owner,
       'Команды:\n/orders — открытые заявки\n/order ID — открыть заявку\n/stats — статистика\n' +
         '/promo КОД 10% [макс] — промокод со скидкой в процентах\n/promo КОД 50 [макс] — скидка в рублях\n/promos — список промокодов\n/promo_del КОД — удалить промокод\n' +
-        '/reviews — отзывы клиентов (показать или скрыть на сайте)\n/broadcast — рассылка рекламы подписчикам, /subs — сколько их\n/ban ID или @ник, /unban, /bans — чёрный список\n/away — включить или выключить автоответ «не на связи»\n\nГотовую сборку отправляй кнопкой «📦 Отправить сборку клиенту» под заявкой.\nКлиенту отвечай реплаем (Reply) на сообщение о нём или на его заявку.'
+        '/reviews — отзывы клиентов (показать или скрыть на сайте)\n/broadcast — рассылка рекламы подписчикам, /subs — сколько их\n/ban ID или @ник, /unban, /bans — чёрный список\n/away — включить или выключить автоответ «не на связи»\n/refund НОМЕР — вернуть оплату Stars по заявке\n\nГотовую сборку отправляй кнопкой «📦 Отправить сборку клиенту» под заявкой.\nКлиенту отвечай реплаем (Reply) на сообщение о нём или на его заявку.'
     ))
   }
 
@@ -344,6 +367,7 @@ async function handleOwner(m: any, owner: string) {
     const key = /^\d+$/.test(arg) ? banKeyId(arg) : banKeyUser(arg)
     if (cmd === '/ban') await ban(key)
     else await unban(key)
+    await addLog('ban', `Бот: ${cmd === '/ban' ? 'бан' : 'разбан'} ${arg}`)
     return void (await send(owner, cmd === '/ban' ? `🚫 В чёрном списке: ${arg}. Бот его игнорирует, а заявки с сайта отклоняются.` : `✅ Разбанен: ${arg}`))
   }
   if (cmd === '/bans') {
@@ -509,6 +533,7 @@ async function saveClientReview(m: any, owner: string, chatId: string, pend: { i
   const clean = text.trim().slice(0, 600)
   const id = Math.random().toString(36).slice(2, 8).toUpperCase()
   const shown = pend.n >= 4 && clean.length >= 3 // хорошие отзывы сразу на сайт, остальные ждут твоего решения
+  await addLog('review', `Отзыв от ${name}: ${pend.n}★ по заявке №${o.id}`)
   await saveReview({ id, orderId: o.id, chat: chatId, name, avatar, stars: pend.n, text: clean, shown, createdAt: Date.now() })
   await patchOrder(o.id, { reviewId: id }).catch(() => {})
   await send(chatId, shown ? 'Спасибо за отзыв! Он появится на сайте. 💙' : 'Спасибо за отзыв! 💙')
@@ -575,12 +600,63 @@ async function myOrders(chatId: string) {
   const list = await listUserOrders(chatId, 10).catch(() => [])
   if (!list.length) return void (await send(chatId, 'Заказов пока нет. Собери сборку в конструкторе: https://www.nelacostework.me/builder/\nЕсли ты уже заказывал без входа, напиши мастеру, он привяжет заказ.'))
   const lines = list.map((o) => `${STATUS[o.status]} · №${o.id} · ${o.final} ₽ · ${ago(o.createdAt)} назад`)
-  await send(chatId, `📦 Твои заказы:\n\n${lines.join('\n')}\n\nВопрос по заказу: просто напиши сообщением.`, { reply_markup: clientMenu() })
+  const unpaid = list.filter((o) => (o.status === 'n' || o.status === 'w') && !o.paidAt && o.final > 0).slice(0, 4)
+  const kb = clientMenu()
+  const pay = unpaid.map((o) => [{ text: `💫 Оплатить №${o.id} · ${starsFor(o.final)} ⭐`, callback_data: `cm:pay:${o.id}` }])
+  await send(chatId, `📦 Твои заказы:\n\n${lines.join('\n')}\n\nВопрос по заказу: просто напиши сообщением.`, { reply_markup: { inline_keyboard: [...pay, ...kb.inline_keyboard] } })
+}
+
+// ----- оплата Telegram Stars -----
+async function sendInvoice(o: Order): Promise<boolean> {
+  if (!o.clientChat || o.final <= 0) return false
+  return tgCall('sendInvoice', {
+    chat_id: o.clientChat,
+    title: `Сборка NELACOSTE WORK · №${o.id}`,
+    description: `Оплата заявки №${o.id}: ${o.final} ₽ в звёздах Telegram.`,
+    payload: `ord:${o.id}`,
+    currency: 'XTR',
+    prices: [{ label: `Заявка №${o.id}`, amount: starsFor(o.final) }],
+  }).catch(() => false)
+}
+
+// Telegram спрашивает «можно принимать платёж?» (нужно ответить за 10 секунд)
+async function preCheckout(q: any) {
+  const id = String(q.invoice_payload || '').replace(/^ord:/, '')
+  const o = dbOn() ? await getOrder(id).catch(() => null) : null
+  let err = ''
+  if (!o) err = 'Заявка не найдена.'
+  else if (o.paidAt || o.status === 'p' || o.status === 'd') err = 'Эта заявка уже оплачена.'
+  else if (o.status === 'x') err = 'Заявка отменена.'
+  else if (q.currency !== 'XTR' || Number(q.total_amount) !== starsFor(o.final)) err = 'Сумма изменилась. Открой счёт заново из бота.'
+  await tgCall('answerPreCheckoutQuery', err ? { pre_checkout_query_id: q.id, ok: false, error_message: err } : { pre_checkout_query_id: q.id, ok: true })
+}
+
+// Платёж прошёл
+async function paid(m: any, owner: string) {
+  const sp = m.successful_payment
+  const id = String(sp.invoice_payload || '').replace(/^ord:/, '')
+  const o = dbOn() ? await getOrder(id).catch(() => null) : null
+  const payer = String(m.from?.id ?? m.chat?.id ?? '')
+  if (o?.paidAt) return // повторное уведомление
+  if (o) await patchOrder(id, { status: 'p', paidStars: sp.total_amount, paidAt: Date.now(), chargeId: sp.telegram_payment_charge_id, payerId: payer, clientChat: o.clientChat || payer })
+  await addLog('pay', `Оплата Stars: заявка №${id}, ${sp.total_amount} ⭐${o ? ', ' + o.final + ' ₽' : ''}`)
+  await send(payer, `💰 Оплата получена: ${sp.total_amount} ⭐. Спасибо! Заявка №${id} оплачена, начинаю собирать сборку.`)
+  await send(owner, `💫 Оплачено · заявка №${id}\n${sp.total_amount} ⭐ (${o ? o.final + ' ₽' : '?'})${o ? '\nКонтакт: ' + o.contact : '\n⚠️ Заявки нет в базе, проверь /db.'}`, o ? { reply_markup: keyboard(o.contact, id, false) } : {})
 }
 
 async function clientMenuCb(cb: any, chatId: string, data: string) {
   await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
   const act = data.slice(3)
+  if (act.startsWith('pay:')) {
+    const o = await getOrder(act.slice(4)).catch(() => null)
+    if (!o || (o.clientChat !== chatId && o.tgId !== chatId)) return void (await send(chatId, 'Заявка не найдена.'))
+    if (o.status === 'p' || o.status === 'd' || o.paidAt) return void (await send(chatId, 'Эта заявка уже оплачена. Спасибо!'))
+    if (o.status === 'x') return void (await send(chatId, 'Эта заявка отменена.'))
+    if (!(await once(`inv:${o.id}`, 10))) return
+    const ok = await sendInvoice({ ...o, clientChat: chatId })
+    if (!ok) await send(chatId, 'Не получилось выставить счёт. Попробуй ещё раз позже или напиши мастеру.')
+    return
+  }
   if (act === 'orders') return myOrders(chatId)
   if (act === 'login') return issueLoginCode({ from: cb.from }, chatId)
   if (act === 'promo') return void (await send(chatId, 'Отправь промокод так: /promo КОД\nОн привяжется к твоему аккаунту и применится на сайте сам.'))
@@ -593,12 +669,17 @@ async function clientMenuCb(cb: any, chatId: string, data: string) {
 
 async function issueLoginCode(m: any, chatId: string) {
   if (!dbOn()) return void (await send(chatId, 'Вход на сайт пока недоступен.'))
-  if (!(await once(`login:${chatId}`, 15))) return
+  if (!(await once(`login:${chatId}`, 15))) return void (await send(chatId, 'Ссылка для входа уже отправлена выше. Если нужна новая, подожди 15 секунд и нажми /login ещё раз.'))
   const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ').slice(0, 60) || 'Клиент'
   const ph = await tgJson('getUserProfilePhotos', { user_id: m.from?.id, limit: 1 }).catch(() => null)
   const photo = ph?.total_count ? '/api/myavatar' : undefined
-  const code = await createLoginCode({ id: chatId, name, username: m.from?.username, photo })
-  await send(chatId, `🔑 Код для входа на сайт: ${code}\n\nОн одноразовый и действует 5 минут. Введи его на nelacostework.me в разделе «Войти». Никому его не показывай.`)
+  const user = { id: chatId, name, username: m.from?.username, photo }
+  const code = await createLoginCode(user)
+  const link = await createLoginLink(user)
+  const site = (process.env.SITE_URL || 'https://www.nelacostework.me').replace(/\/$/, '')
+  await send(chatId, `🔑 Нажми кнопку ниже: сайт откроется, и ты сразу будешь в своём аккаунте.\n\nЕсли открылось не в том браузере, введи на сайте код: ${code}\nСсылка и код одноразовые, действуют 5 минут. Никому их не пересылай.`, {
+    reply_markup: { inline_keyboard: [[{ text: '🌐 Войти на сайт', url: `${site}/api/auth/link?t=${link}` }]] },
+  })
 }
 
 async function clientPromo(chatId: string, code: string) {
@@ -662,7 +743,8 @@ async function handleClient(m: any, owner: string, chatId: string) {
     }
     let o: Order | null = null
     if (dbOn()) o = await patchOrder(id, { clientChat: chatId }).catch(() => null)
-    await send(chatId, `✅ Заявка №${id} принята. Сюда в этот чат придёт твоя сборка, когда она будет готова. Если есть вопросы, просто напиши сообщением.\n\nИногда присылаю новости и скидки, отписаться: /stop`)
+    const payKb = o && o.final > 0 && !o.paidAt ? { inline_keyboard: [[{ text: `💫 Оплатить ${starsFor(o.final)} ⭐ (${o.final} ₽)`, callback_data: `cm:pay:${id}` }]] } : undefined
+    await send(chatId, `✅ Заявка №${id} принята. Сюда в этот чат придёт твоя сборка, когда она будет готова. Если есть вопросы, просто напиши сообщением.\n\nМожно сразу оплатить звёздами Telegram кнопкой ниже, либо договориться с мастером об оплате по-другому.\n\nИногда присылаю новости и скидки, отписаться: /stop`, payKb ? { reply_markup: payKb } : {})
     const info = o ? `\nК оплате: ${o.final} ₽ · ${STATUS[o.status]}` : ''
     await send(owner, `🔗 Клиент подключился · заявка №${id}\nклиент: ${chatId}\n${who}${info}\n\nОтветь (Reply) на это сообщение файлом, архивом или ссылкой — бот перешлёт всё клиенту.`, {
       reply_markup: clientKeyboard(m.from?.username),

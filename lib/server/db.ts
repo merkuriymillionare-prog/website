@@ -36,6 +36,10 @@ export type Order = {
   reviewId?: string
   deliveredAt?: number
   tgId?: string // Telegram-аккаунт, если клиент вошёл на сайте через Telegram
+  paidStars?: number // оплата Telegram Stars
+  paidAt?: number
+  chargeId?: string
+  payerId?: string
 }
 
 export async function saveOrder(o: Order) {
@@ -260,10 +264,115 @@ export async function createLoginCode(u: LoginUser): Promise<string> {
   }
   throw new Error('code_collision')
 }
+/** Длинный токен для входа одной кнопкой (ссылка из бота). Живёт 5 минут, одноразовый. */
+export async function createLoginLink(u: LoginUser): Promise<string> {
+  const t = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  await cmd(['SET', `login:${t}`, JSON.stringify(u), 'EX', 300])
+  return t
+}
 export async function consumeLoginCode(code: string): Promise<LoginUser | null> {
-  if (!/^\d{6}$/.test(code)) return null
+  if (!/^\d{6}$/.test(code) && !/^[0-9a-f]{24}$/.test(code)) return null
   const v = await cmd(['GET', `login:${code}`])
   if (!v) return null
   await cmd(['DEL', `login:${code}`]) // код одноразовый
   return JSON.parse(v) as LoginUser
+}
+
+// ---------- Лента постов (как сообщество VK): пишет только владелец из админки ----------
+export type Post = { id: string; text: string; image?: string; pinned?: boolean; createdAt: number; updatedAt: number }
+
+export async function savePost(p: Post) {
+  await cmd(['SET', `post:${p.id}`, JSON.stringify(p)])
+  await cmd(['ZADD', 'posts', p.createdAt, p.id])
+}
+export async function getPost(id: string): Promise<Post | null> {
+  const v = await cmd(['GET', `post:${id}`])
+  return v ? (JSON.parse(v) as Post) : null
+}
+export async function delPost(id: string) {
+  const p = await getPost(id)
+  await cmd(['DEL', `post:${id}`, `post:${id}:l`, `post:${id}:v`])
+  await cmd(['ZREM', 'posts', id])
+  const m = p?.image?.match(/^\/api\/post-img\/([a-f0-9]{10,20})$/)
+  if (m) await cmd(['DEL', `postimg:${m[1]}`])
+}
+export async function listPosts(limit = 100): Promise<Post[]> {
+  const ids: string[] = await cmd(['ZREVRANGE', 'posts', 0, limit - 1])
+  if (!ids || !ids.length) return []
+  const vals: Array<string | null> = await cmd(['MGET', ...ids.map((i) => `post:${i}`)])
+  const list = vals.filter(Boolean).map((v) => JSON.parse(v as string) as Post)
+  return list.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.createdAt - a.createdAt)
+}
+/** Лайки и уникальные просмотры (по посетителю). who — id аккаунта или анонимный идентификатор из cookie. */
+export async function postStats(id: string, who: string) {
+  const [likes, views, liked] = await Promise.all([cmd(['SCARD', `post:${id}:l`]), cmd(['SCARD', `post:${id}:v`]), who ? cmd(['SISMEMBER', `post:${id}:l`, who]) : 0])
+  return { likes: Number(likes) || 0, views: Number(views) || 0, liked: Number(liked) === 1 }
+}
+export async function togglePostLike(id: string, who: string): Promise<boolean> {
+  const has = Number(await cmd(['SISMEMBER', `post:${id}:l`, who])) === 1
+  await cmd([has ? 'SREM' : 'SADD', `post:${id}:l`, who])
+  return !has
+}
+export async function addPostView(id: string, who: string) {
+  await cmd(['SADD', `post:${id}:v`, who])
+}
+export async function savePostImage(id: string, base64: string, mime: string) {
+  await cmd(['SET', `postimg:${id}`, `${mime};${base64}`])
+}
+export async function getPostImage(id: string): Promise<{ mime: string; data: Buffer } | null> {
+  const v: string | null = await cmd(['GET', `postimg:${id}`])
+  if (!v) return null
+  const i = v.indexOf(';')
+  return { mime: v.slice(0, i), data: Buffer.from(v.slice(i + 1), 'base64') }
+}
+
+// ---------- Клиенты (кто входил на сайт через бота) и журнал событий ----------
+export type SiteUser = { id: string; name: string; username?: string; firstSeen: number; lastSeen: number; logins: number }
+
+/** Запоминаем клиента при входе на сайт */
+export async function touchUser(u: { id: string; name: string; username?: string }): Promise<boolean> {
+  const old = await getUser(u.id)
+  const now = Date.now()
+  const rec: SiteUser = { id: u.id, name: u.name, username: u.username, firstSeen: old?.firstSeen ?? now, lastSeen: now, logins: (old?.logins ?? 0) + 1 }
+  await cmd(['SET', `user:${u.id}`, JSON.stringify(rec)])
+  await cmd(['ZADD', 'users', now, u.id])
+  return !old // true, если это первая регистрация
+}
+export async function getUser(id: string): Promise<SiteUser | null> {
+  const v = await cmd(['GET', `user:${id}`])
+  return v ? (JSON.parse(v) as SiteUser) : null
+}
+export async function listUsers(limit = 200): Promise<SiteUser[]> {
+  const ids: string[] = await cmd(['ZREVRANGE', 'users', 0, limit - 1])
+  if (!ids || !ids.length) return []
+  const vals: Array<string | null> = await cmd(['MGET', ...ids.map((i) => `user:${i}`)])
+  return vals.filter(Boolean).map((v) => JSON.parse(v as string) as SiteUser)
+}
+export async function countUsers(): Promise<number> {
+  return Number(await cmd(['ZCARD', 'users'])) || 0
+}
+
+export type LogKind = 'login' | 'register' | 'order' | 'pay' | 'status' | 'ban' | 'admin' | 'post' | 'review' | 'promo' | 'error'
+export type LogRow = { t: number; k: LogKind; m: string }
+/** Журнал: последние 500 событий. Никогда не ломает основную работу. */
+export async function addLog(k: LogKind, m: string) {
+  try {
+    if (!dbOn()) return
+    await cmd(['LPUSH', 'logs', JSON.stringify({ t: Date.now(), k, m: m.slice(0, 300) })])
+    await cmd(['LTRIM', 'logs', 0, 499])
+  } catch {
+    /* журнал не критичен */
+  }
+}
+export async function listLogs(limit = 200): Promise<LogRow[]> {
+  const rows: string[] = (await cmd(['LRANGE', 'logs', 0, limit - 1])) || []
+  return rows.map((r) => JSON.parse(r) as LogRow)
+}
+export async function recordLogin(u: { id: string; name: string; username?: string }, how: 'код' | 'кнопка') {
+  try {
+    const first = await touchUser(u)
+    await addLog(first ? 'register' : 'login', `${first ? 'Новая регистрация' : 'Вход'}: ${u.name}${u.username ? ' @' + u.username : ''} (id ${u.id}), способ: ${how}`)
+  } catch {
+    /* не критично */
+  }
 }

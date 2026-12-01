@@ -1,5 +1,6 @@
 'use client'
 
+import News from './news'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BUILDS as BUNDLED_BUILDS, prepareBuilds, type Build, type RawBuild } from './builds-data'
 import { REVIEWS as BUNDLED_REVIEWS, type Review } from './reviews-data'
@@ -13,12 +14,13 @@ const DISCORD = 'https://discord.gg/t7fwKMdcu8'
 const EMAIL = 'mailto:nelacostework@gmail.com'
 const VK = 'https://vk.ru/nelacostework'
 
-type View = 'home' | 'builds' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews' | 'account'
+type View = 'home' | 'news' | 'builds' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews' | 'account'
 type Me = { id: string; name: string; username?: string; photo?: string }
 type MyOrder = { id: string; status: string; final: number; createdAt: number }
 const ORDER_STATUS: Record<string, string> = { n: '🆕 Новая', w: '🔧 В работе', p: '💰 Оплачена', d: '✅ Готова', x: '❌ Отклонена' }
 const NAV: [View, string][] = [
   ['home', 'Главная'],
+  ['news', 'Новости'],
   ['builds', 'Сборки'],
   ['hud', 'HUDLoader'],
   ['prices', 'Цены'],
@@ -612,6 +614,8 @@ export default function Page() {
             )}
           </div>
         )}
+
+        {view === 'news' && <News />}
 
         {view === 'reviews' && (
           <div className="u-wrap u-page">

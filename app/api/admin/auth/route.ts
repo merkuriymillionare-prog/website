@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { COOKIE, adminConfigured, checkPassword, loginAllowed, loginFailed, loginOk, make2fa, makeToken, nonceOf, sameOrigin, twofaEnabled, verify2fa, verifyToken } from '@/lib/server/auth'
-import { dbOn, hit } from '@/lib/server/db'
+import { addLog, dbOn, hit } from '@/lib/server/db'
 import { tgCall } from '@/lib/server/telegram'
 import { storageMode } from '@/lib/server/storage'
 
@@ -33,12 +33,14 @@ export async function POST(req: NextRequest) {
     if (dbOn()) tooMany = (await hit(`adm2fa:${nonceOf(ticket)}`, 300).catch(() => 0)) > 5
     if (tooMany || typeof body.code !== 'string' || !verify2fa(ticket, body.code.trim())) {
       loginFailed(ip)
+      await addLog('admin', `Неверный код 2FA при входе в админку, IP ${ip}`)
       return NextResponse.json({ error: tooMany ? 'Слишком много попыток. Начни вход заново.' : 'Неверный или просроченный код.' }, { status: 401 })
     }
   } else {
     // шаг 1: пароль
     if (typeof body.password !== 'string' || !checkPassword(body.password)) {
       loginFailed(ip)
+      await addLog('admin', `Неверный пароль админки, IP ${ip}`)
       return NextResponse.json({ error: 'Неверный пароль.' }, { status: 401 })
     }
     if (twofaEnabled()) {
@@ -52,6 +54,7 @@ export async function POST(req: NextRequest) {
     }
   }
   loginOk(ip)
+  await addLog('admin', `Вход в админку, IP ${ip}`)
   const res = NextResponse.json({ ok: true })
   res.cookies.set(COOKIE, makeToken(), {
     httpOnly: true,

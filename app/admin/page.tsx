@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RawBuild } from '../builds-data'
 import type { Review } from '../reviews-data'
-import { customThemeVars } from '../theme-utils'
+import Panel, { type PanelView } from './panel'
 import { downloadJson, toWebp, translit, uploadImage } from './admin-utils'
 
 type Mode = 'github' | 'file' | 'readonly'
 type Auth = 'loading' | 'off' | 'login' | 'in'
-type Tab = 'builds' | 'reviews'
+type Tab = 'orders' | 'users' | 'logs' | 'posts' | 'builds' | 'reviews' | 'bot' | 'promos'
 type Msg = { kind: 'ok' | 'err'; text: string } | null
 
 const DEFAULT_SKY = 'linear-gradient(180deg,#241010 0%,#3a1414 45%,#c1272d 100%)'
@@ -48,7 +48,8 @@ async function call<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; 
 
 function Shell({ theme, custom, children }: { theme: string; custom: string; children: React.ReactNode }) {
   return (
-    <div className="site adm" data-theme={theme} style={theme === 'custom' ? customThemeVars(custom) : undefined}>
+    <div className="site adm adm2" data-theme={theme} data-custom={custom}>
+      <div className="adm-bg" aria-hidden />
       {children}
     </div>
   )
@@ -64,7 +65,7 @@ export default function AdminPage() {
   const [theme, setTheme] = useState('red')
   const [custom, setCustom] = useState('#ff5a36')
 
-  const [tab, setTab] = useState<Tab>('builds')
+  const [tab, setTab] = useState<Tab>('orders')
   const [builds, setBuilds] = useState<RawBuild[]>([])
   const [bBase, setBBase] = useState('[]')
   const [bVer, setBVer] = useState('')
@@ -149,7 +150,7 @@ export default function AdminPage() {
 
   const bDirty = JSON.stringify(builds) !== bBase
   const rDirty = JSON.stringify(reviews) !== rBase
-  const dirty = tab === 'builds' ? bDirty : rDirty
+  const dirty = tab === 'builds' ? bDirty : tab === 'reviews' ? rDirty : false
 
   // предупреждение при закрытии вкладки с несохранёнными правками
   useEffect(() => {
@@ -320,8 +321,7 @@ export default function AdminPage() {
         <div className="adm-center">
           <div className="adm-card">
             <h1>Админка выключена</h1>
-            <p>Эпилепсия сын хуйни, напомню что это ИИсайт xD.</p>
-            <p>nelacostework боссы.</p>
+            <p>Чтобы включить, добавь в Vercel переменную <code>ADMIN_PASSWORD</code> (12+ символов) и сделай Redeploy.</p>
           </div>
         </div>
       </Shell>
@@ -357,18 +357,28 @@ export default function AdminPage() {
       <header className="adm-top">
         <div className="adm-brand"><b>NELACOSTE</b> work <span>админка</span></div>
         <div className="adm-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'builds'} className={tab === 'builds' ? 'on' : ''} onClick={() => setTab('builds')}>
-            Сборки <i>{builds.length}</i>{bDirty && <em title="Есть несохранённые правки" />}
-          </button>
-          <button role="tab" aria-selected={tab === 'reviews'} className={tab === 'reviews' ? 'on' : ''} onClick={() => setTab('reviews')}>
-            Отзывы <i>{reviews.length}</i>{rDirty && <em title="Есть несохранённые правки" />}
-          </button>
+          {([
+            ['orders', 'Заявки', null, false],
+            ['users', 'Клиенты', null, false],
+            ['posts', 'Посты', null, false],
+            ['builds', 'Сборки', builds.length, bDirty],
+            ['reviews', 'Отзывы на сайте', reviews.length, rDirty],
+            ['bot', 'Отзывы из бота', null, false],
+            ['promos', 'Промокоды', null, false],
+            ['logs', 'Журнал', null, false],
+          ] as Array<[Tab, string, number | null, boolean]>).map(([id, label, n, dt]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+              {label} {n !== null && <i>{n}</i>}{dt && <em title="Есть несохранённые правки" />}
+            </button>
+          ))}
         </div>
         <div className="adm-top-right">
           <span className={`adm-mode ${mode}`}>{MODE_TEXT[mode]}</span>
+          {(tab === 'builds' || tab === 'reviews') && <>
           <button className="adm-ghost" onClick={() => downloadJson(tab === 'builds' ? 'builds.json' : 'reviews.json', tab === 'builds' ? builds : reviews)} title="Скачать копию списка">Резерв</button>
           <button className="adm-ghost" onClick={() => importRef.current?.click()} title="Загрузить список из файла">Из файла</button>
           <input ref={importRef} type="file" accept="application/json" hidden onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = '' }} />
+          </>}
           <a className="adm-ghost" href="/" target="_blank" rel="noopener noreferrer">Сайт ↗</a>
           <button className="adm-ghost" onClick={logout}>Выйти</button>
         </div>
@@ -376,7 +386,9 @@ export default function AdminPage() {
 
       {msg && <div className={`adm-msg ${msg.kind} adm-flash`} onClick={() => setMsg(null)}>{msg.text}</div>}
 
-      {tab === 'builds' ? (
+      {tab === 'orders' || tab === 'users' || tab === 'logs' || tab === 'posts' || tab === 'bot' || tab === 'promos' ? (
+        <Panel view={(tab === 'bot' ? 'bot' : tab) as PanelView} say={say} onLogout={() => setAuth('login')} />
+      ) : tab === 'builds' ? (
         <div className="adm-body">
           <aside className="adm-list">
             <button className="btn btn-primary adm-add" onClick={addBuild}>＋ Новая сборка</button>
@@ -588,7 +600,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      <footer className={`adm-save${dirty ? ' show' : ''}`}>
+      <footer className={`adm-save${dirty ? ' show' : ''}`} hidden={tab === 'orders' || tab === 'users' || tab === 'logs' || tab === 'posts' || tab === 'bot' || tab === 'promos'}>
         <span>{dirty ? 'Есть несохранённые изменения' : 'Всё сохранено'}</span>
         <div>
           <button className="adm-ghost" disabled={!dirty || saving} onClick={revert}>Отменить правки</button>

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { banKeyId, banKeyUser, checkPromoFor, dbOn, hit, isBanned, markPromoUsed, once, saveOrder, usePromo } from '@/lib/server/db'
+import { addLog, banKeyId, banKeyUser, checkPromoFor, dbOn, hit, isBanned, markPromoUsed, once, saveOrder, usePromo } from '@/lib/server/db'
 import { fixTotalLine, priceFromText } from '@/lib/server/pricing'
 import { readSession } from '@/lib/server/session'
 import { keyboard, tgCall } from '@/lib/server/telegram'
@@ -94,6 +94,7 @@ export async function POST(req: Request) {
   if (dbOn()) {
     try {
       const now = Date.now()
+      await addLog('order', `Новая заявка ${id}: ${contact}, ${final} ₽${promo ? ', промокод ' + promo : ''}${me ? ', вошёл как ' + me.name : ''}`)
       await saveOrder({ id, text: `${text}${money}`, contact, total, discount, final, promo: promo || undefined, status: 'n', createdAt: now, updatedAt: now, tgId: me?.id, clientChat: me?.id })
       if (promo) {
         await usePromo(promo)

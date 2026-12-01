@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import './admin.css'
 
 // Админка не должна попадать в поиск.
 export const metadata: Metadata = {
