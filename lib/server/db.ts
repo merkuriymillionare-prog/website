@@ -37,6 +37,7 @@ export type Order = {
   deliveredAt?: number
   tgId?: string // Telegram-аккаунт, если клиент вошёл на сайте через Telegram
   paidStars?: number // оплата Telegram Stars
+  paidTon?: number // оплата в TON (в нанотонах)
   paidAt?: number
   chargeId?: string
   payerId?: string
@@ -392,4 +393,17 @@ export async function setUserAvatar(id: string, dataUrl: string | null) {
 }
 export async function getUserAvatar(id: string): Promise<string | null> {
   return (await cmd(['GET', `uava:${id}`])) || null
+}
+
+// Темы в группе владельца: у каждой заявки своя тема (форум-группа)
+export async function setOrderTopic(orderId: string, thread: number) {
+  await cmd(['SET', `topic:o:${orderId}`, String(thread)])
+  await cmd(['SET', `topic:t:${thread}`, orderId])
+}
+export async function getOrderTopic(orderId: string): Promise<number | undefined> {
+  const v = await cmd(['GET', `topic:o:${orderId}`])
+  return v ? Number(v) : undefined
+}
+export async function orderIdByTopic(thread: number): Promise<string | null> {
+  return (await cmd(['GET', `topic:t:${thread}`])) || null
 }

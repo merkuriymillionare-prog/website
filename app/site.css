@@ -478,3 +478,13 @@ html { font-size: clamp(16px, 0.6vw + 7.4px, 28px); }
 .u-heart.on { animation: uHeart .4s; }
 .u-btn { transition: transform .15s, background .2s, opacity .2s; } .u-btn:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } .u-hero-text > *, .u-page, .u-tiles, .u-toast { animation: none; } }
+
+/* v47b: FAQ читаемый, без рамки фокуса при клике */
+.u-faq p { color: rgba(255, 255, 255, 0.78) !important; opacity: 1 !important; line-height: 1.6; }
+.u-faq summary { outline: none; border-radius: 0.5rem; transition: color .2s; }
+.u-faq summary:hover { color: #fff; }
+.u-faq summary:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+.u-faq details[open] p { animation: uToast .35s ease both; }
+.u-page-sub { color: rgba(255, 255, 255, 0.78) !important; opacity: 1 !important; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
+.u-row small, .u-price-row small, .u-prices small { color: rgba(255, 255, 255, 0.62) !important; }
+.u-tags span { color: rgba(255, 255, 255, 0.78); }

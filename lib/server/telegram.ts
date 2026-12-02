@@ -121,3 +121,52 @@ export const starsKeyboard = (id: string) => ({
 // STAR_RUB — сколько рублей считаем за одну звезду (по умолчанию 1.5). Меняй в Vercel, чтобы цены сходились с реальностью.
 export const starRub = () => Math.max(0.1, Number(process.env.STAR_RUB) || 1.5)
 export const starsFor = (rub: number) => Math.max(1, Math.ceil(rub / starRub()))
+
+// Тема заявки в группе-форуме. Если группа без тем или у бота нет прав, вернёт undefined, и всё идёт в общий чат.
+export async function createOrderTopic(chat: string, name: string): Promise<number | undefined> {
+  try {
+    const r = await tgJson('createForumTopic', { chat_id: chat, name: name.slice(0, 120) })
+    return r?.message_thread_id ? Number(r.message_thread_id) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// ---- оплата в TON на кошелёк владельца (TON_WALLET). Платёж узнаём по комментарию NW<номер заявки>.
+export const tonWallet = () => (process.env.TON_WALLET || '').trim()
+export const tonComment = (id: string) => `NW${id}`
+
+/** Курс TON в рублях: CoinGecko, запасной вариант TON_RUB_RATE из окружения */
+export async function tonRubRate(): Promise<number> {
+  try {
+    const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=rub', { cache: 'no-store' })
+    const j = await r.json()
+    const v = Number(j?.['the-open-network']?.rub)
+    if (v > 0) return v
+  } catch {
+    /* берём запасной курс */
+  }
+  return Number(process.env.TON_RUB_RATE) || 0
+}
+
+/** Ищем входящий перевод с нужным комментарием и суммой (toncenter v2, нужен TONCENTER_KEY только при больших нагрузках) */
+export async function findTonPayment(comment: string, minNano: number, since: number): Promise<{ nano: number; hash: string } | null> {
+  const w = tonWallet()
+  if (!w) return null
+  try {
+    const key = process.env.TONCENTER_KEY ? `&api_key=${encodeURIComponent(process.env.TONCENTER_KEY)}` : ''
+    const r = await fetch(`https://toncenter.com/api/v2/getTransactions?address=${encodeURIComponent(w)}&limit=40${key}`, { cache: 'no-store' })
+    const j = await r.json()
+    for (const t of j?.result || []) {
+      const m = t?.in_msg
+      if (!m || !m.source) continue
+      const nano = Number(m.value || 0)
+      if (String(m.message || '').trim() === comment && nano >= minNano && Number(t.utime || 0) * 1000 >= since - 60000) {
+        return { nano, hash: String(t?.transaction_id?.hash || '') }
+      }
+    }
+  } catch {
+    /* сеть: проверим при следующем нажатии */
+  }
+  return null
+}

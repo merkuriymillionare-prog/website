@@ -206,12 +206,24 @@ export default function Page() {
     setMyOrders(null)
   }
 
-  // плавное появление блоков при прокрутке
+  // плавное появление блоков при прокрутке (один наблюдатель на всё время жизни страницы)
+  const ioRef = useRef<IntersectionObserver | null>(null)
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } }), { threshold: 0.08 })
-    const t = setTimeout(() => document.querySelectorAll('.u-build,.u-review,.u-post,.u-stat,.u-panel,.u-card').forEach((el) => { if (!el.classList.contains('rv')) { el.classList.add('rv'); io.observe(el) } }), 60)
-    return () => { clearTimeout(t); io.disconnect() }
+    ioRef.current = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); ioRef.current?.unobserve(e.target) } }), { threshold: 0.05 })
+    return () => { ioRef.current?.disconnect(); ioRef.current = null }
+  }, [])
+  useEffect(() => {
+    const io = ioRef.current
+    if (!io) return
+    const t = setTimeout(() => document.querySelectorAll('.u-build,.u-review,.u-post,.u-stat,.u-panel,.u-card').forEach((el) => {
+      if (el.classList.contains('rv')) return
+      el.classList.add('rv')
+      io.observe(el)
+    }), 30)
+    // подстраховка: если что-то не проявилось, показываем всё через 2 секунды
+    const f = setTimeout(() => document.querySelectorAll('.rv:not(.in)').forEach((el) => { const r = el.getBoundingClientRect(); if (r.top < window.innerHeight) el.classList.add('in') }), 2000)
+    return () => { clearTimeout(t); clearTimeout(f) }
   })
 
   // вкладка запоминается в адресе (#builds)

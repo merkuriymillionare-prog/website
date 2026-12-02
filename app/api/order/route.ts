@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { addLog, banKeyId, banKeyUser, checkPromoFor, dbOn, hit, isBanned, markPromoUsed, once, saveOrder, usePromo } from '@/lib/server/db'
+import { addLog, banKeyId, banKeyUser, checkPromoFor, dbOn, hit, isBanned, markPromoUsed, once, saveOrder, setOrderTopic, usePromo } from '@/lib/server/db'
 import { fixTotalLine, priceFromText } from '@/lib/server/pricing'
 import { readSession } from '@/lib/server/session'
-import { keyboard, tgCall } from '@/lib/server/telegram'
+import { createOrderTopic, keyboard, tgCall } from '@/lib/server/telegram'
 
 // Приём заявок из конструктора: отправляет текст заявки владельцу в Telegram через бота.
 // Нужны переменные окружения: TG_BOT_TOKEN (токен от @BotFather) и TG_CHAT_ID (твой chat id или id группы).
@@ -110,12 +110,15 @@ export async function POST(req: Request) {
 
   const login = me ? `\n\nВошёл через Telegram: ${me.name}${me.username ? ' @' + me.username : ''} · id ${me.id}` : ''
   const message = `🆕 Новая заявка №${id}\n\n${text}${money}${login}${dbNote}`
-  const ok = await tgCall('sendMessage', {
-    chat_id: chat,
-    text: message,
-    disable_web_page_preview: true,
-    reply_markup: keyboard(contact, id),
-  }).catch(() => false)
+  // своя тема под каждую заявку (если группа с включёнными темами)
+  let thread: number | undefined
+  if (dbOn()) {
+    thread = await createOrderTopic(chat, `№${id} · ${contact} · ${final} ₽`)
+    if (thread) await setOrderTopic(id, thread).catch(() => {})
+  }
+  const payload = { chat_id: chat, text: message, disable_web_page_preview: true, reply_markup: keyboard(contact, id) }
+  let ok = await tgCall('sendMessage', thread ? { ...payload, message_thread_id: thread } : payload).catch(() => false)
+  if (!ok && thread) ok = await tgCall('sendMessage', payload).catch(() => false) // тему могли удалить
   if (!ok) return NextResponse.json({ ok: false, error: 'telegram_failed' }, { status: 502 })
 
   return NextResponse.json({ ok: true, id, bot: process.env.TG_BOT_USERNAME || '' })
