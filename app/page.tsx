@@ -226,6 +226,25 @@ export default function Page() {
     return () => { clearTimeout(t); clearTimeout(f) }
   })
 
+  // мягкая тень-подсветка, которая плавно следует за курсором
+  const glowRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = glowRef.current
+    if (!el || !window.matchMedia('(hover: hover) and (pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let tx = window.innerWidth / 2, ty = window.innerHeight / 3, x = tx, y = ty, raf = 0
+    const tick = () => {
+      x += (tx - x) * 0.12
+      y += (ty - y) * 0.12
+      el.style.transform = `translate3d(${x - 300}px, ${y - 300}px, 0)`
+      raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.5 ? requestAnimationFrame(tick) : 0
+    }
+    const mv = (e: MouseEvent) => { tx = e.clientX; ty = e.clientY; el.style.opacity = '1'; if (!raf) raf = requestAnimationFrame(tick) }
+    const out = () => { el.style.opacity = '0' }
+    window.addEventListener('mousemove', mv, { passive: true })
+    document.addEventListener('mouseleave', out)
+    return () => { window.removeEventListener('mousemove', mv); document.removeEventListener('mouseleave', out); cancelAnimationFrame(raf) }
+  }, [])
+
   // вкладка запоминается в адресе (#builds)
   useEffect(() => {
     const h = window.location.hash.replace('#', '') as View
@@ -342,6 +361,7 @@ export default function Page() {
 
   return (
     <div className="u-root">
+      <div className="u-glow" ref={glowRef} aria-hidden="true" />
       {view !== 'home' && <div className="u-bg" key={view} />}
 
       <header className={`u-head${scrolled || menu ? ' scrolled' : ''}`}>

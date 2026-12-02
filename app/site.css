@@ -488,3 +488,7 @@ html { font-size: clamp(16px, 0.6vw + 7.4px, 28px); }
 .u-page-sub { color: rgba(255, 255, 255, 0.78) !important; opacity: 1 !important; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
 .u-row small, .u-price-row small, .u-prices small { color: rgba(255, 255, 255, 0.62) !important; }
 .u-tags span { color: rgba(255, 255, 255, 0.78); }
+
+/* v50: подсветка за курсором */
+.u-glow { position: fixed; left: 0; top: 0; width: 600px; height: 600px; border-radius: 50%; pointer-events: none; z-index: 40; opacity: 0; transition: opacity .5s ease; background: radial-gradient(circle, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.045) 35%, transparent 68%); mix-blend-mode: screen; will-change: transform; }
+@media (hover: none), (prefers-reduced-motion: reduce) { .u-glow { display: none; } }
