@@ -249,7 +249,7 @@ var CONFIG = {
     {t:'Графика #6',img:'/screenshots/culture-soulrage-gta.webp'},
     {t:'Графика #7',img:'/screenshots/exshade-own-the-night.webp'},
     {t:'Графика #8 (гетто-стиль)',img:'/screenshots/external-the-scariets-dark-streets.webp'},
-    {t:'Улучшенная графика от Radmir #9 ',img:'/screenshots/invicta-purple-gta.webp'},
+    {t:'Улучшенная графика от Radmir #9',img:'/screenshots/invicta-purple-gta.webp'},
     {t:'Графика #10 (гетто-стиль)',img:'/screenshots/hatoyama-let-s-take-out-all-the-opps.webp'}
   ],
   radarImg: '/screenshots/nelacoste-the-coolest-modification.webp', // фон карты в примерах радара
@@ -521,7 +521,7 @@ function openLb(k){closeLb();var q=k.split(':'),c=CONFIG.weaponCats.filter(funct
 document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('lb'))closeLb();else exit()}});
 /* если клиент вошёл через Telegram: подставляем контакт и показываем, что сборка придёт в бота */
 var me=null;
-fetch('/api/me',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.user){me=j.user;if(!o.contact){if(j.profile&&j.profile.contact)o.contact=j.profile.contact;else if(me.username)o.contact='@'+me.username}if(j.promo&&!promoCode){promoCode=j.promo.code;render(1);applyPromo()}else render(1)}}).catch(function(){});
+fetch('/api/me',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.user){me=j.user;if(!o.contact){if(j.profile&&j.profile.contact)o.contact=j.profile.contact;else if(me.username)o.contact='@'+me.username;else if(/^vk\d+$/.test(me.id||''))o.contact='https://vk.com/id'+me.id.slice(2)}if(j.promo&&!promoCode){promoCode=j.promo.code;render(1);applyPromo()}else render(1)}}).catch(function(){});
 /* сохранение выбора: если закрыл вкладку, всё остаётся (хранится только в этом браузере) */
 var SK='nw_builder_v1';
 function saveState(){try{if(sentId)localStorage.removeItem(SK);else localStorage.setItem(SK,JSON.stringify({o:o,step:step,maxStep:maxStep,promoCode:promoCode}))}catch(_){}}
