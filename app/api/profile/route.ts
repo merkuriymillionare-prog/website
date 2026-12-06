@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 const clean = (s: unknown, n: number) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n)
 
 export async function POST(req: Request) {
-  const u = readSession(req)
+  const u = await readSession(req)
   if (!u) return NextResponse.json({ ok: false, error: 'auth' }, { status: 401 })
   if (!dbOn()) return NextResponse.json({ ok: false, error: 'no_db' }, { status: 503 })
   const b = await req.json().catch(() => ({}))

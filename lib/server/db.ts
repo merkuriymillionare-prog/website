@@ -7,7 +7,7 @@ const url = () => process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_
 const token = () => process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN
 export const dbOn = () => Boolean(url() && token())
 
-async function cmd(args: Array<string | number>): Promise<any> {
+export async function cmd(args: Array<string | number>): Promise<any> {
   const r = await fetch(url()!, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
@@ -369,7 +369,7 @@ export async function listLogs(limit = 200): Promise<LogRow[]> {
   const rows: string[] = (await cmd(['LRANGE', 'logs', 0, limit - 1])) || []
   return rows.map((r) => JSON.parse(r) as LogRow)
 }
-export async function recordLogin(u: { id: string; name: string; username?: string }, how: 'код' | 'кнопка') {
+export async function recordLogin(u: { id: string; name: string; username?: string }, how: 'код' | 'кнопка' | 'VK' | 'VK-бот' | 'Telegram' | 'Пароль') {
   try {
     const first = await touchUser(u)
     await addLog(first ? 'register' : 'login', `${first ? 'Новая регистрация' : 'Вход'}: ${u.name}${u.username ? ' @' + u.username : ''} (id ${u.id}), способ: ${how}`)
@@ -406,4 +406,106 @@ export async function getOrderTopic(orderId: string): Promise<number | undefined
 }
 export async function orderIdByTopic(thread: number): Promise<string | null> {
   return (await cmd(['GET', `topic:t:${thread}`])) || null
+}
+
+// ---------- Каталог модов (оружие, звуки, погоды и т.д.): хранится в базе, добавляется из админки ----------
+export type Mod = { id: string; title: string; cat: string; author: string; desc: string; images: string[]; link: string; shown: boolean; createdAt: number; updatedAt: number; baseDownloads?: number }
+export async function saveMod(m: Mod) {
+  await cmd(['SET', `mod:${m.id}`, JSON.stringify(m)])
+  await cmd(['ZADD', 'mods', m.createdAt, m.id])
+}
+export async function getMod(id: string): Promise<Mod | null> {
+  const v = await cmd(['GET', `mod:${id}`])
+  return v ? (JSON.parse(v) as Mod) : null
+}
+export async function delMod(id: string) {
+  const m = await getMod(id)
+  await cmd(['DEL', `mod:${id}`, `mod:${id}:d`, `mod:${id}:v`])
+  await cmd(['ZREM', 'mods', id])
+  const mf = m?.link?.match(/^\/api\/mods\/file\/([a-f0-9]{10,20})$/)
+  if (mf) await delModFile(mf[1]).catch(() => {})
+  for (const c of await listModComments(id, 500).catch(() => [])) await delModComment(c.id)
+  for (const im of m?.images || []) {
+    const k = im.match(/^\/api\/post-img\/([a-f0-9]{10,20})$/)
+    if (k) await cmd(['DEL', `postimg:${k[1]}`])
+  }
+}
+export async function listMods(limit = 500): Promise<Array<Mod & { downloads: number; views: number }>> {
+  const ids: string[] = await cmd(['ZREVRANGE', 'mods', 0, limit - 1])
+  if (!ids || !ids.length) return []
+  const vals: Array<string | null> = await cmd(['MGET', ...ids.map((i) => `mod:${i}`)])
+  const ds: Array<string | null> = await cmd(['MGET', ...ids.map((i) => `mod:${i}:d`)])
+  const vs: Array<string | null> = await cmd(['MGET', ...ids.map((i) => `mod:${i}:v`)])
+  const out: Array<Mod & { downloads: number; views: number }> = []
+  vals.forEach((v, i) => {
+    if (!v) return
+    const m = JSON.parse(v) as Mod
+    out.push({ ...m, downloads: (m.baseDownloads || 0) + (Number(ds?.[i]) || 0), views: Number(vs?.[i]) || 0 })
+  })
+  return out
+}
+export async function bumpMod(id: string, what: 'd' | 'v') {
+  await cmd(['INCR', `mod:${id}:${what}`])
+}
+
+// ---------- Файлы модов (до 25 МБ, кусками по 512 КБ в базе) ----------
+export type ModFile = { id: string; name: string; size: number; chunks: number; mime: string }
+export const MOD_FILE_MAX = 25 * 1024 * 1024
+export async function putModChunk(id: string, i: number, b64: string) {
+  await cmd(['SET', `mfc:${id}:${i}`, b64])
+}
+export async function getModChunk(id: string, i: number): Promise<Buffer | null> {
+  const v: string | null = await cmd(['GET', `mfc:${id}:${i}`])
+  return v ? Buffer.from(v, 'base64') : null
+}
+export async function saveModFile(f: ModFile) {
+  await cmd(['SET', `mfile:${f.id}`, JSON.stringify(f)])
+}
+export async function getModFile(id: string): Promise<ModFile | null> {
+  const v = await cmd(['GET', `mfile:${id}`])
+  return v ? (JSON.parse(v) as ModFile) : null
+}
+export async function delModFile(id: string) {
+  const f = await getModFile(id)
+  const n = f?.chunks ?? 60
+  for (let i = 0; i < n; i++) await cmd(['DEL', `mfc:${id}:${i}`])
+  await cmd(['DEL', `mfile:${id}`])
+}
+
+// ---------- Избранное и комментарии к модам (только для вошедших) ----------
+export async function favToggle(uid: string, modId: string): Promise<boolean> {
+  const has = Number(await cmd(['SISMEMBER', `fav:${uid}`, modId])) === 1
+  await cmd([has ? 'SREM' : 'SADD', `fav:${uid}`, modId])
+  await cmd([has ? 'SREM' : 'SADD', `favm:${modId}`, uid])
+  return !has
+}
+export async function favList(uid: string): Promise<string[]> {
+  return ((await cmd(['SMEMBERS', `fav:${uid}`])) as string[]) || []
+}
+export async function favCount(modId: string): Promise<number> {
+  return Number(await cmd(['SCARD', `favm:${modId}`])) || 0
+}
+export type ModComment = { id: string; modId: string; uid: string; name: string; photo?: string; text: string; createdAt: number }
+export async function addModComment(c: ModComment) {
+  await cmd(['SET', `modcm:${c.id}`, JSON.stringify(c)])
+  await cmd(['ZADD', `modc:${c.modId}`, c.createdAt, c.id])
+}
+export async function listModComments(modId: string, limit = 100): Promise<ModComment[]> {
+  const ids: string[] = await cmd(['ZREVRANGE', `modc:${modId}`, 0, limit - 1])
+  if (!ids || !ids.length) return []
+  const vals: Array<string | null> = await cmd(['MGET', ...ids.map((i) => `modcm:${i}`)])
+  return vals.filter(Boolean).map((v) => JSON.parse(v as string) as ModComment)
+}
+export async function getModComment(id: string): Promise<ModComment | null> {
+  const v = await cmd(['GET', `modcm:${id}`])
+  return v ? (JSON.parse(v) as ModComment) : null
+}
+export async function delModComment(id: string) {
+  const c = await getModComment(id)
+  if (!c) return
+  await cmd(['DEL', `modcm:${id}`])
+  await cmd(['ZREM', `modc:${c.modId}`, id])
+}
+export async function countModComments(modId: string): Promise<number> {
+  return Number(await cmd(['ZCARD', `modc:${modId}`])) || 0
 }

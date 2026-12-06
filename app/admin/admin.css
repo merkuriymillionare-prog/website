@@ -186,3 +186,73 @@
 .adm.adm2 .adm-tags i { border-color: var(--line); }
 .pill.new { border-color: rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .08); }
 .adm.adm2 .adm-brand::before { border: 1px solid var(--line); }
+
+/* v52: карточка заявки и моды */
+.adm-spec { display: grid; gap: 0.75rem; margin: 0.75rem 0; padding: 0.9rem; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: rgba(255,255,255,.03); }
+.adm-spec-color { display: flex; align-items: center; gap: 0.9rem; }
+.adm-spec-color i { width: 3.2rem; height: 3.2rem; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); flex: none; }
+.adm-spec-color b { font-size: 1.15rem; letter-spacing: .04em; display: block; }
+.adm-spec-color small { opacity: .7; }
+.adm-copy { margin-left: .6rem; background: none; border: 0; color: inherit; text-decoration: underline; opacity: .7; cursor: pointer; font: inherit; }
+.adm-spec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }
+.adm-spec-grid > div { display: grid; gap: .2rem; padding: .55rem .7rem; border-radius: 10px; background: rgba(255,255,255,.04); min-width: 0; word-break: break-word; }
+.adm-spec small { opacity: .6; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.adm-spec-img img { width: 100%; max-height: 90px; object-fit: contain; border-radius: 8px; background: #000; }
+.adm-spec-list { display: grid; gap: .25rem; font-size: .88rem; }
+.adm-spec a { color: #9ec5ff; }
+.adm-mod-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; margin-bottom: .75rem; }
+.adm-mod-grid label, .adm-lbl { display: grid; gap: .3rem; font-size: .8rem; opacity: .9; }
+.adm-mod-imgs { display: flex; gap: .6rem; flex-wrap: wrap; margin: .75rem 0; }
+.adm-mod-imgs div { position: relative; width: 110px; }
+.adm-mod-imgs img { width: 110px; height: 70px; object-fit: cover; border-radius: 8px; }
+.adm-mod-imgs span { position: absolute; left: 4px; bottom: 4px; font-size: .65rem; background: rgba(0,0,0,.7); padding: 1px 5px; border-radius: 4px; }
+.adm-mod-imgs button { position: absolute; right: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0,0,0,.75); color: #fff; cursor: pointer; }
+.adm-post.hidden { opacity: .55; }
+
+/* v53 Discord */
+.dc{display:flex;flex-direction:column;gap:16px;padding:20px;max-width:980px;margin:0 auto;width:100%}
+.dc-card{background:var(--adm-card,rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.dc-card h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+.dc-card label{display:flex;flex-direction:column;gap:5px;font-size:13px;opacity:.95}
+.dc-card label.dc-row{flex-direction:row;align-items:center;gap:12px}
+.dc-card label.dc-chk{flex-direction:row;align-items:center;gap:8px}
+.dc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.dc-grid .wide{grid-column:1/-1}
+.dc-note{margin:0;font-size:13px;opacity:.7}
+.dc-warn{margin:0;font-size:13px;color:#ffb4b4}
+.dc-dot{width:9px;height:9px;border-radius:50%;background:#777;display:inline-block}
+.dc-dot.on{background:#3ddc84;box-shadow:0 0 8px #3ddc84}
+.dc-rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.dc-rule{border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.dc-rule.on{border-color:rgba(255,255,255,.35)}
+.dc-rule small{opacity:.6;font-size:12px}
+.dc-log{list-style:none;margin:0;padding:0;max-height:360px;overflow:auto;font-size:12.5px;display:flex;flex-direction:column;gap:6px}
+.dc-log time{opacity:.5;margin-right:6px}
+.dc-log b{text-transform:uppercase;font-size:11px;opacity:.8;margin-right:4px}
+@media(max-width:640px){.dc{padding:12px}}
+.adm-body.dc{display:flex;flex-direction:column;align-items:stretch;grid-template-columns:none}
+.adm-body.dc>.dc-card{width:100%;box-sizing:border-box}
+.dc-subs{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;z-index:5;background:rgba(0,0,0,.85);backdrop-filter:blur(8px);padding:8px 0}
+.dc-subs button{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:inherit;border-radius:10px;padding:8px 14px;cursor:pointer;font:inherit}
+.dc-subs button.on{background:#fff;color:#000}
+.dc-subs .dc-save{margin-left:auto;background:#3ddc84;color:#000;border-color:#3ddc84;font-weight:600}
+.dc-mx-wrap{overflow:auto;max-height:70vh}
+.dc-mx{border-collapse:collapse;font-size:13px;min-width:100%}
+.dc-mx th,.dc-mx td{padding:6px 8px;text-align:center;border-bottom:1px solid rgba(255,255,255,.07)}
+.dc-mx th:first-child,.dc-mx td:first-child{text-align:left;position:sticky;left:0;background:#0b0b0b}
+.dc-mx th{font-weight:600;white-space:nowrap}
+.dc-mx th div{display:flex;gap:3px;justify-content:center;margin-top:3px}
+.dc-mx th button{font-size:10px;padding:1px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:none;color:inherit;cursor:pointer;opacity:.7}
+.dc-mx input[type=checkbox]{width:18px;height:18px;cursor:pointer;accent-color:#3ddc84}
+.dc-ch{background:none;border:0;color:inherit;cursor:pointer;font:inherit}
+.dc-mem{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto}
+.dc-mrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid rgba(255,255,255,.08);border-radius:10px;flex-wrap:wrap}
+.dc-mrow small{display:block;opacity:.55;font-size:11.5px}
+.dc-mrow em{opacity:.6;font-style:normal;font-size:11px}
+.dc-mb{display:flex;gap:5px;flex-wrap:wrap}
+.dc-mb button{font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.05);color:inherit;cursor:pointer}
+.dc-mb button.red{border-color:#ff6b6b;color:#ff9b9b}
+.dc-add,.dc-del{align-self:flex-start;font:inherit;font-size:13px;padding:7px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.05);color:inherit;cursor:pointer}
+.dc-del{align-self:end;border-color:#ff6b6b;color:#ff9b9b}
+.dc-card .btn-primary{align-self:flex-start;background:#3ddc84;color:#000;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+.dc-card .btn-primary:disabled{opacity:.5;cursor:default}

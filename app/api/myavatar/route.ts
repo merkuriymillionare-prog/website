@@ -5,7 +5,7 @@ import { tgApi, tgJson } from '@/lib/server/telegram'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  const u = readSession(req)
+  const u = await readSession(req)
   if (!u || !process.env.TG_BOT_TOKEN) return new Response(null, { status: 404 })
   try {
     const ph = await tgJson('getUserProfilePhotos', { user_id: Number(u.id), limit: 1 })

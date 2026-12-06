@@ -6,7 +6,7 @@ import { storageMode } from '@/lib/server/storage'
 
 export const dynamic = 'force-dynamic'
 
-const ipOf = (req: NextRequest) => (req.headers.get('x-forwarded-for') ?? 'local').split(',')[0].trim()
+const ipOf = (req: NextRequest) => (req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for') ?? 'local').split(',')[0].trim()
 
 // Статус: включена ли админка, вошёл ли пользователь, куда сохраняются данные
 export async function GET(req: NextRequest) {
@@ -23,6 +23,8 @@ export async function POST(req: NextRequest) {
   if (!adminConfigured()) return NextResponse.json({ error: 'Админка выключена: не задан ADMIN_PASSWORD.' }, { status: 503 })
   if (!sameOrigin(req.headers.get('origin'), req.headers.get('host'))) return NextResponse.json({ error: 'Отклонено.' }, { status: 403 })
   const ip = ipOf(req)
+  // лимит попыток хранится в Redis (общий для всех серверов Vercel), а не в памяти одного инстанса
+  if (dbOn() && (await hit(`admlogin:${ip}`, 600).catch(() => 0)) > 10) return NextResponse.json({ error: 'Слишком много попыток. Подожди 10 минут.' }, { status: 429 })
   if (!loginAllowed(ip)) return NextResponse.json({ error: 'Слишком много попыток. Подожди 10 минут.' }, { status: 429 })
   const body = (await req.json().catch(() => ({}))) as { password?: unknown; ticket?: unknown; code?: unknown }
 

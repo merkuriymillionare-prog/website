@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   if (!/Заказ (сборки|HUD)/.test(text) || /^Цвет:\s*[—-]?\s*$/m.test(text)) {
     return NextResponse.json({ ok: false, error: 'empty' }, { status: 400 })
   }
-  const me = readSession(req)
+  const me = await readSession(req)
   if (dbOn()) {
     try {
       // чёрный список: по Telegram id (если вошёл через Telegram) и по нику из контакта

@@ -10,6 +10,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const r = await getReview(id)
     if (!r?.avatar || !r.shown) return new Response(null, { status: 404 })
+    if (/^https:\/\/[\w.-]+\.(userapi\.com|vk\.com|vk-cdn\.net|vkuserphoto\.ru)\//.test(r.avatar)) return Response.redirect(r.avatar, 302) // аватарка из VK
     const f = await tgJson('getFile', { file_id: r.avatar })
     if (!f?.file_path) return new Response(null, { status: 404 })
     const base = tgApi('x').replace(/\/bot[^/]*\/x$/, '')

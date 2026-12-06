@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server'
 import { checkPromo, dbOn, getAcctPromo, getProfile, type Profile } from '@/lib/server/db'
-import { readSession } from '@/lib/server/session'
+import { readSession, type SessionUser } from '@/lib/server/session'
 
 // Кто сейчас вошёл на сайт, его активный промокод и username бота
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  let user = readSession(req) as (ReturnType<typeof readSession> & { tgName?: string }) | null
+  let user = (await readSession(req)) as (SessionUser & { tgName?: string; sid?: string }) | null
+  if (user) delete user.sid
   let profile: Profile = {}
   let promo: { code: string; label: string } | null = null
   if (user && dbOn()) {
@@ -22,5 +23,5 @@ export async function GET(req: Request) {
       /* без промокода */
     }
   }
-  return NextResponse.json({ user, profile, promo, bot: process.env.TG_BOT_USERNAME || '' }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json({ user, profile, promo, bot: process.env.TG_BOT_USERNAME || '', vkGroup: process.env.VK_GROUP_ID || '' }, { headers: { 'Cache-Control': 'no-store' } })
 }

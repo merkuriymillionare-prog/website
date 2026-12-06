@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
-  if (!/^\d{3,20}$/.test(id)) return new Response(null, { status: 404 })
+  if (!/^(vk)?\d{3,20}$/.test(id)) return new Response(null, { status: 404 })
   try {
     const d = await getUserAvatar(id)
     const m = d && d.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)

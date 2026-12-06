@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { isVk, vkSend } from '@/lib/server/vk'
+import { endAllSessions } from '@/lib/server/session'
+import { createReset, getChallenge, getCred, loginOf, setChallenge, setCred, takePending } from '@/lib/server/pass'
 import {
   addLog, ban, banKeyId, banKeyUser, checkPromoFor, countSubs, createLoginCode, createLoginLink, hit, setAcctPromo, dbOn, dbPing, delPromo, delTemp, getFlag, getOrder, getOrderTopic, orderIdByTopic, getPromo, getReview, getTemp, isBanned, listBans,
   listOrders, listUserOrders, listPromos, listReviews, listSubs, once, patchOrder, saveReview, setFlag, setPromo, setTemp, subscribe, unban, unsubscribe,
@@ -52,6 +55,8 @@ const CLIENT_CMDS = [
   { command: 'menu', description: 'Меню' },
   { command: 'myorders', description: 'Мои заказы' },
   { command: 'login', description: 'Код для входа на сайт' },
+  { command: 'resetpass', description: 'Сбросить пароль от сайта' },
+  { command: 'logout_all', description: 'Выйти на сайте со всех устройств' },
   { command: 'promo', description: 'Ввести промокод' },
   { command: 'stop', description: 'Отключить рекламу' },
 ]
@@ -88,6 +93,7 @@ const topicOf = async (orderId?: string): Promise<{ message_thread_id?: number }
   return t ? { message_thread_id: t } : {}
 }
 const send = async (chat: string, text: string, extra: Record<string, any> = {}) => {
+  if (isVk(chat)) return vkSend(chat, text) // клиент из VK: пишем ему в сообщения сообщества
   if (extra.reply_markup && !extra.reply_markup.inline_keyboard?.length) delete extra.reply_markup // пустую клавиатуру не шлём
   const th = extra.message_thread_id ?? (chat === process.env.TG_CHAT_ID ? curThread() : undefined)
   const base = { chat_id: chat, text, disable_web_page_preview: true, ...extra }
@@ -96,6 +102,14 @@ const send = async (chat: string, text: string, extra: Record<string, any> = {})
     if (await tgCall('sendMessage', { ...base, message_thread_id: th })) return true
   }
   return tgCall('sendMessage', base) // тема удалена или её нет: пишем в общий чат
+}
+// сообщение мастера клиенту: в Telegram копией, в VK только текстом и ссылками (файлы VK-бот не передаёт)
+const toClient = async (client: string, owner: string, m: any): Promise<boolean> => {
+  if (isVk(client)) {
+    const t = String(m.text || m.caption || '').trim()
+    return t ? vkSend(client, t) : false
+  }
+  return tgCall('copyMessage', { chat_id: client, from_chat_id: owner, message_id: m.message_id })
 }
 // копия сообщения владельцу, в тему заявки
 const copyToOwner = async (owner: string, fromChat: string, mid: number, th?: number) => {
@@ -120,6 +134,7 @@ const ago = (t: number) => {
 async function handleCallback(cb: any, owner: string) {
   const chatId = String(cb.message?.chat?.id ?? '')
   const data0 = String(cb.data || '')
+  if (data0.startsWith('lg:')) return loginDecision(cb, chatId, data0)
   if (data0.startsWith('rv:')) return clientRate(cb, chatId, data0)
   if (data0.startsWith('cm:')) return clientMenuCb(cb, chatId, data0)
   if (chatId !== owner) {
@@ -140,6 +155,7 @@ async function handleCallback(cb: any, owner: string) {
     await tgCall('answerCallbackQuery', { callback_query_id: cb.id })
     const o = await getOrder(data.slice(4))
     if (!o) return void (await send(owner, 'Заявка не найдена.'))
+    if (o.clientChat && isVk(o.clientChat)) return void (await send(owner, 'Клиент из VK: оплата звёздами в VK недоступна. Договорись об оплате в чате или пусть оплатит в Telegram-боте.'))
     if (!o.clientChat) return void (await send(owner, 'Клиент ещё не запускал бота, счёт отправить некому. Попроси его нажать «Запустить» по ссылке после заявки.'))
     const ok = await sendInvoice(o)
     return void (await send(owner, ok ? `Счёт на ${starsFor(o.final)} Stars отправлен клиенту (заявка №${o.id}).` : 'Не получилось отправить счёт. Проверь, что клиент не заблокировал бота.'))
@@ -278,6 +294,12 @@ async function showOrder(owner: string, id: string) {
 async function handleMessage(m: any, owner: string) {
   const chatId = String(m.chat?.id ?? '')
   if (!chatId) return
+  if (m.chat?.type === 'private' && dbOn()) {
+    const t = String(m.text || '').trim()
+    const reg = t.match(/^\/start(?:@\w+)?\s+reg_([0-9a-f]{32})$/)
+    if (reg) return finishRegistration(m, chatId, reg[1])
+    if (/^\/resetpass(@\w+)?$/i.test(t)) return resetPassword(chatId)
+  }
   if (chatId === owner) return handleOwner(m, owner)
   if (m.chat?.type !== 'private') return
   if (dbOn()) {
@@ -304,9 +326,9 @@ async function handleOwner(m: any, owner: string) {
       if (pending === tid) return deliver(owner, tid, m)
       const o = await getOrder(tid).catch(() => null)
       if (!o?.clientChat) return void (await send(owner, 'Клиент ещё не нажал «Запустить» у бота, поэтому я не могу ему написать. Напиши по контакту из заявки: ' + (o?.contact || ''), { reply_to_message_id: m.message_id }))
-      const ok = await tgCall('copyMessage', { chat_id: o.clientChat, from_chat_id: owner, message_id: m.message_id })
+      const ok = await toClient(o.clientChat, owner, m)
       if (ok) await tgCall('setMessageReaction', { chat_id: owner, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] })
-      else await send(owner, 'Не удалось отправить (клиент мог заблокировать бота).', { reply_to_message_id: m.message_id })
+      else await send(owner, 'Не удалось отправить. Клиент мог заблокировать бота; в VK уходит только текст и ссылки, без файлов.', { reply_to_message_id: m.message_id })
       return
     }
   }
@@ -327,7 +349,7 @@ async function handleOwner(m: any, owner: string) {
   if (m.reply_to_message && !text.startsWith('/')) {
     // Ищем получателя только в первых строках: ниже идёт текст клиента, подделать там «клиент: …» нельзя
     const top = base.split('\n').slice(0, 3).join('\n')
-    let client = (top.match(/клиент: (\d+)/) || [])[1]
+    let client = (top.match(/клиент: (vk\d+|\d+)/) || [])[1]
     if (!client && dbOn()) {
       const id = (base.split('\n')[0].match(/№([A-Z0-9]+)/) || [])[1]
       if (id) client = (await getOrder(id).catch(() => null))?.clientChat || ''
@@ -336,8 +358,8 @@ async function handleOwner(m: any, owner: string) {
       await send(owner, 'Этот клиент ещё не подключился к боту (не нажал «Запустить»). Напиши ему по контакту из заявки.', { reply_to_message_id: m.message_id })
       return
     }
-    const ok = await tgCall('copyMessage', { chat_id: client, from_chat_id: owner, message_id: m.message_id })
-    await send(owner, ok ? 'Отправлено клиенту' : 'Не удалось отправить (клиент мог заблокировать бота)', { reply_to_message_id: m.message_id })
+    const ok = await toClient(client, owner, m)
+    await send(owner, ok ? 'Отправлено клиенту' : 'Не удалось отправить. Клиент мог заблокировать бота; в VK уходит только текст и ссылки, без файлов.', { reply_to_message_id: m.message_id })
     return
   }
 
@@ -406,9 +428,9 @@ async function handleOwner(m: any, owner: string) {
   // чёрный список: /ban 123456789 или /ban @ник (или реплаем на сообщение клиента: /ban)
   if (cmd === '/ban' || cmd === '/unban') {
     let arg = args[0] || ''
-    if (!arg && m.reply_to_message?.text) arg = (m.reply_to_message.text.match(/клиент: (\d+)/) || [])[1] || ''
+    if (!arg && m.reply_to_message?.text) arg = (m.reply_to_message.text.match(/клиент: (vk\d+|\d+)/) || [])[1] || ''
     if (!arg) return void (await send(owner, `Формат: ${cmd} 123456789 или ${cmd} @ник. Можно ответить реплаем на сообщение клиента.`))
-    const key = /^\d+$/.test(arg) ? banKeyId(arg) : banKeyUser(arg)
+    const key = /^(vk)?\d+$/.test(arg) ? banKeyId(arg) : banKeyUser(arg)
     if (cmd === '/ban') await ban(key)
     else await unban(key)
     await addLog('ban', `Бот: ${cmd === '/ban' ? 'бан' : 'разбан'} ${arg}`)
@@ -542,21 +564,23 @@ async function deliver(owner: string, id: string, m: any) {
     return void (await send(owner, `Клиент по заявке №${id} ещё не нажал «Запустить» в боте, поэтому я не могу ему написать. Отправь сборку по контакту (${o.contact}) и попроси нажать кнопку на сайте.`))
   }
   const ok1 = await send(o.clientChat, `Твоя сборка по заявке №${id} готова! Ниже ссылка и инструкция.`)
-  const ok2 = ok1 && (await tgCall('copyMessage', { chat_id: o.clientChat, from_chat_id: owner, message_id: m.message_id }))
+  const ok2 = ok1 && (await toClient(o.clientChat, owner, m))
   if (!ok2) return void (await send(owner, 'Не удалось отправить (клиент мог заблокировать бота). Сообщение ещё ждёт, пришли заново или /cancel.'))
   await delTemp('deliver').catch(() => {})
   await patchOrder(id, { status: 'd', deliveredAt: Date.now() }).catch(() => {})
   await send(owner, `Заявка №${id}: сборка отправлена клиенту, статус «Готово», отзыв запрошен.`, await topicOf(id))
   await syncTopic(owner, id, 'd')
-  await send(o.clientChat, REVIEW_ASK, { reply_markup: starsKeyboard(id) })
+  if (isVk(o.clientChat)) await send(o.clientChat, 'Если всё понравилось, напиши слово «отзыв», и я помогу оставить отзыв.')
+  else await send(o.clientChat, REVIEW_ASK, { reply_markup: starsKeyboard(id) })
 }
 
 // клиент нажал оценку
 async function clientRate(cb: any, chatId: string, data: string) {
   const m = data.match(/^rv:([A-Z0-9]+):([1-5])$/)
-  const o = m && dbOn() ? await getOrder(m[1]).catch(() => null) : null
-  if (!m || !o || o.clientChat !== chatId) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id }))
-  if (o.reviewId) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Отзыв уже оставлен, спасибо!' }))
+  const free = m?.[1] === 'FREE'
+  const o = m && !free && dbOn() ? await getOrder(m[1]).catch(() => null) : null
+  if (!m || !dbOn() || (!free && (!o || o.clientChat !== chatId))) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id }))
+  if (o?.reviewId) return void (await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Отзыв уже оставлен, спасибо!' }))
   await setTemp(`rv:${chatId}`, JSON.stringify({ id: m[1], n: Number(m[2]) }), 7 * 86400)
   await tgCall('editMessageText', {
     chat_id: chatId,
@@ -568,23 +592,32 @@ async function clientRate(cb: any, chatId: string, data: string) {
 
 // клиент прислал текст отзыва
 async function saveClientReview(m: any, owner: string, chatId: string, pend: { id: string; n: number }, text: string) {
-  const o = await getOrder(pend.id).catch(() => null)
+  const free = pend.id === 'FREE'
+  let o = free ? null : await getOrder(pend.id).catch(() => null)
   await delTemp(`rv:${chatId}`).catch(() => {})
-  if (!o || o.reviewId) return
+  if (!free && (!o || o.reviewId)) return
+  if (free) {
+    if (!(await once(`freerev:${chatId}`, 7 * 86400))) return void (await send(chatId, 'Ты уже оставлял отзыв на этой неделе, спасибо! Если хочешь поправить, напиши мастеру.'))
+    // покупатель: есть оплаченная или выполненная заявка, тогда хороший отзыв сразу на сайт, иначе только после проверки
+    const last = await getTemp(`lastord:${chatId}`).catch(() => null)
+    const lo = last ? await getOrder(last).catch(() => null) : null
+    const mine: Order[] = await listUserOrders(chatId, 10).catch(() => [] as Order[])
+    o = [lo, ...mine].find((x): x is Order => !!x && (x.status === 'p' || x.status === 'd')) || null
+  }
   const name = String(m.from?.first_name || 'Клиент').trim().slice(0, 30) || 'Клиент'
   const photos = await tgJson('getUserProfilePhotos', { user_id: m.from?.id, limit: 1 }).catch(() => null)
   const sizes = photos?.photos?.[0]
   const avatar: string | undefined = sizes?.length ? (sizes.find((s: any) => s.width >= 160) || sizes[sizes.length - 1]).file_id : undefined
   const clean = text.trim().slice(0, 600)
   const id = Math.random().toString(36).slice(2, 8).toUpperCase()
-  const shown = pend.n >= 4 && clean.length >= 3 // хорошие отзывы сразу на сайт, остальные ждут твоего решения
-  await addLog('review', `Отзыв от ${name}: ${pend.n}★ по заявке №${o.id}`)
-  await saveReview({ id, orderId: o.id, chat: chatId, name, avatar, stars: pend.n, text: clean, shown, createdAt: Date.now() })
-  await patchOrder(o.id, { reviewId: id }).catch(() => {})
+  const shown = pend.n >= 4 && clean.length >= 3 && (!free || !!o) // хорошие отзывы покупателей сразу на сайт, остальные ждут твоего решения
+  await addLog('review', `Отзыв от ${name}: ${pend.n}★ ${o ? `по заявке №${o.id}` : 'без заказа'}`)
+  await saveReview({ id, orderId: o?.id || '', chat: chatId, name, avatar, stars: pend.n, text: clean, shown, createdAt: Date.now() })
+  if (o && !free) await patchOrder(o.id, { reviewId: id }).catch(() => {})
   await send(chatId, shown ? 'Спасибо за отзыв! Он появится на сайте.' : 'Спасибо за отзыв!')
-  await send(owner, `Новый отзыв · заявка №${o.id}\n${name}: ${'★'.repeat(pend.n)}${'☆'.repeat(5 - pend.n)}\n\n${clean || '(только оценка)'}\n\n${shown ? 'Уже показан на сайте.' : 'На сайте скрыт, пока ты не нажмёшь кнопку.'}`, {
+  await send(owner, `Новый отзыв · ${o ? `заявка №${o.id}` : 'без заказа'}\n${name}: ${'★'.repeat(pend.n)}${'☆'.repeat(5 - pend.n)}\n\n${clean || '(только оценка)'}\n\n${shown ? 'Уже показан на сайте.' : 'На сайте скрыт, пока ты не нажмёшь кнопку.'}`, {
     reply_markup: clean ? reviewKb(id, shown) : undefined,
-    ...(await topicOf(o.id)),
+    ...(await topicOf(o?.id)),
   })
 }
 
@@ -592,7 +625,7 @@ async function reviewsList(owner: string) {
   const rs = (await listReviews(10)).filter((r) => r.text)
   if (!rs.length) return void (await send(owner, 'Отзывов пока нет.'))
   for (const r of rs) {
-    await send(owner, `${r.shown ? 'На сайте' : 'Скрыт'} · №${r.orderId}\n${r.name}: ${'★'.repeat(r.stars)}\n\n${r.text}`, { reply_markup: reviewKb(r.id, r.shown) })
+    await send(owner, `${r.shown ? 'На сайте' : 'Скрыт'} · №${r.orderId || 'без заказа'}\n${r.name}: ${'★'.repeat(r.stars)}\n\n${r.text}`, { reply_markup: reviewKb(r.id, r.shown) })
   }
 }
 
@@ -628,15 +661,16 @@ async function stats(owner: string) {
 }
 
 // ----- вход на сайт и промокоды клиента -----
-const MENU_TEXT = 'Меню NELACOSTE WORK\n\nМои заказы и их статус, код для входа на сайт, промокод, конструктор сборки и связь с мастером. Команды: /myorders · /login · /promo КОД · /stop'
+const MENU_TEXT = 'Меню NELACOSTE WORK\n\nМои заказы и их статус, код для входа на сайт, промокод, конструктор сборки и связь с мастером. Команды: /myorders · /login · /review · /promo КОД · /stop'
 
 function clientMenu() {
   const site = (process.env.SITE_URL || 'https://www.nelacostework.me').replace(/\/$/, '')
   return {
     inline_keyboard: [
       [{ text: 'Мои заказы', callback_data: 'cm:orders' }, { text: 'Код для входа', callback_data: 'cm:login' }],
-      [{ text: 'Промокод', callback_data: 'cm:promo' }, { text: 'Конструктор', url: `${site}/builder/` }],
-      [{ text: 'Написать мастеру', callback_data: 'cm:write' }, { text: 'Отписаться', callback_data: 'cm:stop' }],
+      [{ text: 'Промокод', callback_data: 'cm:promo' }, { text: 'Конструктор', url: `${site}/build` }],
+      [{ text: 'Написать мастеру', callback_data: 'cm:write' }, { text: 'Оставить отзыв', callback_data: 'cm:review' }],
+      [{ text: 'Отписаться', callback_data: 'cm:stop' }],
     ],
   }
 }
@@ -654,7 +688,7 @@ async function myOrders(chatId: string) {
 
 // ----- оплата Telegram Stars -----
 async function sendInvoice(o: Order): Promise<boolean> {
-  if (!o.clientChat || o.final <= 0) return false
+  if (!o.clientChat || isVk(o.clientChat) || o.final <= 0) return false
   return tgCall('sendInvoice', {
     chat_id: o.clientChat,
     title: `Сборка NELACOSTE WORK · №${o.id}`,
@@ -706,6 +740,7 @@ async function clientMenuCb(cb: any, chatId: string, data: string) {
   }
   if (act.startsWith('ton:') || act.startsWith('tonchk:')) return tonPay(chatId, act, owner0())
   if (act === 'orders') return myOrders(chatId)
+  if (act === 'review') return void (await send(chatId, 'Оцени работу, нажми от 1 до 5. Потом можно написать пару слов. Отзыв появится на сайте после проверки.', { reply_markup: starsKeyboard('FREE') }))
   if (act === 'login') return issueLoginCode({ from: cb.from }, chatId)
   if (act === 'promo') return void (await send(chatId, 'Отправь промокод так: /promo КОД\nОн привяжется к твоему аккаунту и применится на сайте сам.'))
   if (act === 'write') return void (await send(chatId, 'Напиши сообщением, что нужно, и я передам мастеру. Можно прикрепить фото или файл. (Не чаще раза в 15 секунд.)'))
@@ -758,6 +793,9 @@ async function handleClient(m: any, owner: string, chatId: string) {
     }
   }
 
+  // отзыв без привязки к заказу: /review
+  if (/^\/(review|отзыв)(@\w+)?$/i.test(text.trim())) return void (await send(chatId, 'Оцени работу, нажми от 1 до 5. Потом можно написать пару слов. Отзыв появится на сайте после проверки.', { reply_markup: starsKeyboard('FREE') }))
+
   // отписка от рекламной рассылки
   if (/^\/stop(@\w+)?$/i.test(text.trim())) {
     if (dbOn()) await unsubscribe(chatId).catch(() => {})
@@ -768,6 +806,12 @@ async function handleClient(m: any, owner: string, chatId: string) {
   if (/^\/login(@\w+)?$/i.test(text.trim()) || (start && start[1]?.toLowerCase() === 'login')) {
     if (start && dbOn()) await subscribe(chatId, who).catch(() => {})
     return issueLoginCode(m, chatId)
+  }
+
+  // экстренный выход со всех устройств на сайте
+  if (/^\/(logout_all|logoutall)(@\w+)?$/i.test(text.trim())) {
+    const n = dbOn() ? await endAllSessions(chatId).catch(() => 0) : 0
+    return void (await send(chatId, n ? `Готово: на сайте завершено сессий — ${n}. Чтобы войти снова, нажми /login.` : 'Активных входов на сайте нет.'))
   }
 
   // меню и справка для всех клиентов
@@ -883,4 +927,49 @@ async function tonPay(chatId: string, act: string, owner: string) {
   await send(chatId, `Оплата получена: ${(hit.nano / 1e9).toFixed(2)} TON. Спасибо! Заявка №${o.id} оплачена, начинаю собирать сборку.`)
   await send(owner, `Оплачено в TON · заявка №${o.id}\n${(hit.nano / 1e9).toFixed(2)} TON (${o.final} ₽)\nКонтакт: ${o.contact}${hit.hash ? '\ntx: ' + hit.hash : ''}`, { reply_markup: keyboard(o.contact, o.id, false), ...(await topicOf(o.id)) })
   await syncTopic(owner, o.id, 'p')
+}
+
+// ----- логин и пароль: подтверждение в боте -----
+async function finishRegistration(m: any, chatId: string, token: string) {
+  const p = await takePending(token)
+  if (!p) return void (await send(chatId, 'Ссылка для регистрации устарела. Начни заново на сайте.'))
+  const ex = await loginOf(chatId)
+  const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ').slice(0, 60) || p.login
+  if (ex) {
+    await setChallenge(token, { uid: chatId, name, status: 'no', why: 'У этого Telegram уже есть аккаунт с паролем.' })
+    return void (await send(chatId, `У тебя уже есть аккаунт с логином ${ex}. Забыл пароль? Нажми /resetpass`))
+  }
+  if (await getCred(p.login)) {
+    await setChallenge(token, { uid: chatId, name, status: 'no', why: 'Логин уже занят.' })
+    return void (await send(chatId, 'Этот логин уже занят, выбери другой на сайте.'))
+  }
+  await setCred(chatId, p.login, p.hash)
+  await subscribe(chatId, name).catch(() => {})
+  await setChallenge(token, { uid: chatId, name: p.login, username: m.from?.username, status: 'ok' })
+  await send(chatId, `✅ Аккаунт создан. Логин: ${p.login}\nСайт откроется уже с твоим входом. Если регистрировался не ты, напиши /logout_all и /resetpass.`)
+}
+
+async function loginDecision(cb: any, chatId: string, data: string) {
+  const [, act, id] = data.split(':')
+  const c = await getChallenge(id)
+  if (!c || c.uid !== chatId || c.status !== 'wait') {
+    await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: 'Запрос устарел' })
+    return
+  }
+  if (act === 'ok') await setChallenge(id, { ...c, status: 'ok' }, 60)
+  else {
+    await setChallenge(id, { ...c, status: 'no', why: 'Вход отклонён в боте.' }, 60)
+    await send(chatId, 'Вход отклонён. Если пароль знает кто-то посторонний — смени его: /resetpass')
+  }
+  await tgCall('answerCallbackQuery', { callback_query_id: cb.id, text: act === 'ok' ? 'Вход подтверждён' : 'Отклонено' })
+  await tgCall('editMessageReplyMarkup', { chat_id: chatId, message_id: cb.message?.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {})
+}
+
+async function resetPassword(chatId: string) {
+  const login = await loginOf(chatId)
+  if (!login) return void (await send(chatId, 'У этого аккаунта нет пароля. Создай логин и пароль на сайте: Войти → Регистрация.'))
+  if (!(await once(`reset:${chatId}`, 30))) return void (await send(chatId, 'Ссылка уже отправлена выше. Новую можно через 30 секунд.'))
+  const t = await createReset(chatId)
+  const site = (process.env.SITE_URL || 'https://www.nelacostework.me').replace(/\/$/, '')
+  await send(chatId, `Сброс пароля для «${login}». Ссылка одноразовая, действует 10 минут. Никому её не пересылай.`, { reply_markup: { inline_keyboard: [[{ text: 'Задать новый пароль', url: `${site}/?reset=${t}` }]] } })
 }

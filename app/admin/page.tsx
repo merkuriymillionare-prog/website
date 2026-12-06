@@ -1,5 +1,6 @@
 'use client'
 
+import DiscordTab from './discord'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RawBuild } from '../builds-data'
 import type { Review } from '../reviews-data'
@@ -8,7 +9,7 @@ import { downloadJson, toWebp, translit, uploadImage } from './admin-utils'
 
 type Mode = 'github' | 'file' | 'readonly'
 type Auth = 'loading' | 'off' | 'login' | 'in'
-type Tab = 'orders' | 'users' | 'logs' | 'posts' | 'builds' | 'reviews' | 'bot' | 'promos'
+type Tab = 'orders' | 'users' | 'logs' | 'posts' | 'mods' | 'discord' | 'builds' | 'reviews' | 'bot' | 'promos'
 type Msg = { kind: 'ok' | 'err'; text: string } | null
 
 const DEFAULT_SKY = 'linear-gradient(180deg,#241010 0%,#3a1414 45%,#c1272d 100%)'
@@ -361,6 +362,8 @@ export default function AdminPage() {
             ['orders', 'Заявки', null, false],
             ['users', 'Клиенты', null, false],
             ['posts', 'Посты', null, false],
+            ['mods', 'Моды', null, false],
+            ['discord', 'Discord', null, false],
             ['builds', 'Сборки', builds.length, bDirty],
             ['reviews', 'Отзывы на сайте', reviews.length, rDirty],
             ['bot', 'Отзывы из бота', null, false],
@@ -386,7 +389,9 @@ export default function AdminPage() {
 
       {msg && <div className={`adm-msg ${msg.kind} adm-flash`} onClick={() => setMsg(null)}>{msg.text}</div>}
 
-      {tab === 'orders' || tab === 'users' || tab === 'logs' || tab === 'posts' || tab === 'bot' || tab === 'promos' ? (
+      {tab === 'discord' ? (
+        <DiscordTab say={say} />
+      ) : tab === 'orders' || tab === 'users' || tab === 'logs' || tab === 'posts' || tab === 'mods' || tab === 'bot' || tab === 'promos' ? (
         <Panel view={(tab === 'bot' ? 'bot' : tab) as PanelView} say={say} onLogout={() => setAuth('login')} />
       ) : tab === 'builds' ? (
         <div className="adm-body">
@@ -600,7 +605,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      <footer className={`adm-save${dirty ? ' show' : ''}`} hidden={tab === 'orders' || tab === 'users' || tab === 'logs' || tab === 'posts' || tab === 'bot' || tab === 'promos'}>
+      <footer className={`adm-save${dirty ? ' show' : ''}`} hidden={tab === 'orders' || tab === 'users' || tab === 'logs' || tab === 'posts' || tab === 'mods' || tab === 'discord' || tab === 'bot' || tab === 'promos'}>
         <span>{dirty ? 'Есть несохранённые изменения' : 'Всё сохранено'}</span>
         <div>
           <button className="adm-ghost" disabled={!dirty || saving} onClick={revert}>Отменить правки</button>

@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     // защита от подбора кодов: не больше 30 проверок за 10 минут с одного адреса
     const ip = (req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim()
     if ((await hit(`promochk:${ip}`, 600)) > 30) return NextResponse.json({ ok: false, error: 'too_many' }, { status: 429 })
-    return NextResponse.json(await checkPromoFor(u.searchParams.get('code') || '', total, readSession(req)?.id))
+    return NextResponse.json(await checkPromoFor(u.searchParams.get('code') || '', total, (await readSession(req))?.id))
   } catch {
     return NextResponse.json({ ok: false, error: 'error' })
   }

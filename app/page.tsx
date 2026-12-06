@@ -1,6 +1,9 @@
 'use client'
 
 import News from './news'
+import Security from './security'
+import LoginModal from './loginmodal'
+import Mods from './mods'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BUILDS as BUNDLED_BUILDS, prepareBuilds, type Build, type RawBuild } from './builds-data'
 import { REVIEWS as BUNDLED_REVIEWS, type Review } from './reviews-data'
@@ -14,7 +17,7 @@ const DISCORD = 'https://discord.gg/t7fwKMdcu8'
 const EMAIL = 'mailto:nelacostework@gmail.com'
 const VK = 'https://vk.ru/nelacostework'
 
-type View = 'home' | 'news' | 'builds' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews' | 'account'
+type View = 'home' | 'news' | 'builds' | 'mods' | 'hud' | 'prices' | 'install' | 'portfolio' | 'reviews' | 'account'
 type Me = { id: string; name: string; username?: string; photo?: string; tgName?: string }
 type Prof = { nick?: string; bio?: string; contact?: string; accent?: string; ava?: number }
 const ACCENTS = ['#ffffff', '#ff6b81', '#ff9f43', '#feca57', '#1dd1a1', '#48dbfb', '#5f7cff', '#c56cf0']
@@ -24,6 +27,7 @@ const NAV: [View, string][] = [
   ['home', 'Главная'],
   ['news', 'Новости'],
   ['builds', 'Сборки'],
+  ['mods', 'Моды'],
   ['hud', 'HUDLoader'],
   ['prices', 'Цены'],
   ['install', 'Установка'],
@@ -88,11 +92,14 @@ export default function Page() {
   const [setBusy, setSetBusy] = useState(false)
   const avaFile = useRef<HTMLInputElement>(null)
   const [meBot, setMeBot] = useState('')
+  const [vkGroup, setVkGroup] = useState('')
   const [meReady, setMeReady] = useState(false)
   const [myOrders, setMyOrders] = useState<MyOrder[] | null>(null)
   const [code, setCode] = useState('')
   const [codeErr, setCodeErr] = useState('')
   const [codeBusy, setCodeBusy] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(false)
+  const [resetTok, setResetTok] = useState('')
   const [myPromo, setMyPromo] = useState<{ code: string; label: string } | null>(null)
   const [promoIn, setPromoIn] = useState('')
   const [promoMsg, setPromoMsg] = useState('')
@@ -166,7 +173,7 @@ export default function Page() {
   useEffect(() => {
     fetch('/api/me', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((j) => { setMe(j.user || null); setMeBot(j.bot || ''); setMyPromo(j.promo || null); applyProf(j.profile || {}, j.user) })
+      .then((j) => { setMe(j.user || null); setMeBot(j.bot || ''); setVkGroup(String(j.vkGroup || '')); setMyPromo(j.promo || null); applyProf(j.profile || {}, j.user) })
       .catch(() => {})
       .finally(() => setMeReady(true))
   }, [])
@@ -174,6 +181,17 @@ export default function Page() {
     if (view !== 'account' || !me) return
     fetch('/api/my-orders', { cache: 'no-store' }).then((r) => r.json()).then((j) => setMyOrders(j.orders || [])).catch(() => setMyOrders([]))
   }, [view, me])
+  const refreshMe = async () => {
+    setLoginOpen(false)
+    setResetTok('')
+    const m = await fetch('/api/me', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)
+    if (m) { setMe(m.user || null); setMyPromo(m.promo || null); applyProf(m.profile || {}, m.user) }
+  }
+  // ссылка из бота «задать новый пароль»: /?reset=<токен>
+  useEffect(() => {
+    const t = new URLSearchParams(location.search).get('reset')
+    if (t && /^[0-9a-f]{40}$/.test(t)) { setResetTok(t); setLoginOpen(true) }
+  }, [])
   // вход по коду из бота
   const sendCode = async () => {
     setCodeErr('')
@@ -183,6 +201,7 @@ export default function Page() {
       const j = await r.json().catch(() => ({}))
       if (j.ok) {
         setCode('')
+        setLoginOpen(false)
         const m = await fetch('/api/me', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)
         if (m) { setMe(m.user || null); setMyPromo(m.promo || null); applyProf(m.profile || {}, m.user) }
       } else setCodeErr(j.error === 'too_many' ? 'Слишком много попыток. Подожди 10 минут.' : j.error === 'no_db' ? 'Вход пока недоступен.' : 'Код неверный или устарел. Получи новый в боте командой /login.')
@@ -377,7 +396,7 @@ export default function Page() {
                 {label}
               </button>
             ))}
-            <button className={`u-acc${view === 'account' ? ' on' : ''}`} onClick={() => go('account')}>
+            <button className={`u-acc${view === 'account' ? ' on' : ''}`} onClick={() => (me ? go('account') : (setMenu(false), setCodeErr(''), setLoginOpen(true)))}>
               {me ? (
                 <>
                   <span className="u-acc-ava" style={me.photo ? { backgroundImage: `url(${me.photo})` } : undefined}>{me.photo ? '' : me.name.charAt(0).toUpperCase()}</span>
@@ -663,6 +682,15 @@ export default function Page() {
                   <button className="u-btn" disabled={code.length !== 6 || codeBusy} onClick={sendCode}>{codeBusy ? 'Проверяю…' : 'Войти'}</button>
                 </div>
                 {codeErr && <p style={{ color: '#ff8a8a', marginTop: '0.75rem' }}>{codeErr}</p>}
+                {vkGroup && (
+                  <div className="u-vk">
+                    <span>Или через VK</span>
+                    <div className="u-me-act" style={{ marginLeft: 0 }}>
+                      {vkGroup && <a className="u-btn ghost" href={`https://vk.com/write-${vkGroup}`} target="_blank" rel="noopener noreferrer">Код через VK-бота</a>}
+                    </div>
+                    {vkGroup && <p className="u-page-sub" style={{ marginTop: '0.5rem', fontSize: '0.85rem' }}>Напиши сообществу слово «вход», бот пришлёт ссылку и код.</p>}
+                  </div>
+                )}
               </div>
             )}
             {me && (
@@ -703,6 +731,7 @@ export default function Page() {
                   </div>
                   {setMsg && <p className="u-toast" key={setMsg}>{setMsg}</p>}
                 </div>
+                <Security onGone={() => { setMe(null); setMyOrders(null) }} />
                 <div className="u-panel">
                   <h2>Промокод</h2>
                   {myPromo ? (
@@ -737,6 +766,7 @@ export default function Page() {
         )}
 
         {view === 'news' && <News />}
+        {view === 'mods' && <Mods />}
 
         {view === 'reviews' && (
           <div className="u-wrap u-page">
@@ -808,6 +838,7 @@ export default function Page() {
       )}
 
       {zoom && <Lightbox items={zoom.items} currentId={zoom.id} onSelect={(id) => setZoom({ ...zoom, id })} onClose={() => setZoom(null)} />}
+      {loginOpen && !me && <LoginModal bot={meBot} vkGroup={vkGroup} resetToken={resetTok} onClose={() => setLoginOpen(false)} onDone={refreshMe} />}
       {toast && <div className="u-toast">{toast}</div>}
       {showTop && <button className="u-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Наверх">↑</button>}
     </div>

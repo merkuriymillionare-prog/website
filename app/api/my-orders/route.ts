@@ -6,7 +6,7 @@ import { readSession } from '@/lib/server/session'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  const u = readSession(req)
+  const u = await readSession(req)
   if (!u) return NextResponse.json({ ok: false, error: 'auth' }, { status: 401 })
   if (!dbOn()) return NextResponse.json({ ok: true, orders: [] })
   try {

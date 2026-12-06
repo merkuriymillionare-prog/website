@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
   if (!dbOn() || !/^[a-z0-9]{4,16}$/.test(id)) return NextResponse.json({ ok: false }, { status: 400 })
-  const v = visitor(req)
+  const v = await visitor(req)
   try {
     if ((await hit(`like:${v.who}`, 600)) > 60) return NextResponse.json({ ok: false, error: 'too_many' }, { status: 429 })
     if (!(await getPost(id))) return NextResponse.json({ ok: false }, { status: 404 })
