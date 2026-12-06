@@ -614,3 +614,11 @@ html { font-size: clamp(16px, 0.6vw + 7.4px, 28px); }
 .u-sec-pass h3{margin:0;font-size:1.05rem}
 a.u-login-go{color:#000!important}
 a.u-login-go.alt{color:#fff!important}
+
+/* v58 моды: картинка целиком, без обрезки, звезда не перекрывает автора */
+.u-mod { position: relative; }
+.u-mod header { padding-right: 3rem; }
+.u-mod-img, .u-modal-main { background-color: #0b0b0c; background-size: contain; background-position: center; background-repeat: no-repeat; }
+.u-modal-th button { background-size: contain; background-color: #0b0b0c; background-repeat: no-repeat; background-position: center; }
+.u-mod-img { aspect-ratio: 4 / 3; margin: 0 .6rem; }
+.u-mod:hover .u-mod-img { transform: none; }
