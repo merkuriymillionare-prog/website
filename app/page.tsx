@@ -27,7 +27,6 @@ const NAV: [View, string][] = [
   ['home', 'Главная'],
   ['news', 'Новости'],
   ['builds', 'Сборки'],
-  ['mods', 'Моды'],
   ['hud', 'HUDLoader'],
   ['prices', 'Цены'],
   ['install', 'Установка'],

@@ -362,7 +362,6 @@ export default function AdminPage() {
             ['orders', 'Заявки', null, false],
             ['users', 'Клиенты', null, false],
             ['posts', 'Посты', null, false],
-            ['mods', 'Моды', null, false],
             ['discord', 'Discord', null, false],
             ['builds', 'Сборки', builds.length, bDirty],
             ['reviews', 'Отзывы на сайте', reviews.length, rDirty],
