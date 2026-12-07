@@ -82,7 +82,7 @@ export default function LoginModal({ bot, vkGroup, resetToken, onClose, onDone }
     <div className="u-modal u-login-wrap" onClick={(e) => e.target === e.currentTarget && onClose()} role="dialog" aria-modal="true">
       <div className="u-login">
         <button className="u-login-x" onClick={onClose} aria-label="Закрыть">×</button>
-        <div className="u-login-brand"><i /> <b>nelacoste</b> <span>×</span> <b>work</b></div>
+        <div className="u-login-brand"><i /> <b>nelacoste workshop</b></div>
         <h2>{title}</h2>
         <p className="u-login-sub">{sub}</p>
         {mode !== 'reset' && !wait && (
