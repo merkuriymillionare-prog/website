@@ -26,13 +26,14 @@ IMG = (".png", ".jpg", ".jpeg", ".webp")
 MODEL = (".dff", ".txd", ".col", ".ifp")
 
 
-def req(site, key, op, data=b"", headers=None, js=None):
-    h = {"Authorization": f"Bearer {key}", "x-op": op, "User-Agent": "nw-import/1"}
+def req(site, key, op, data=b"", headers=None, js=None, query=None):
+    h = {"Authorization": f"Bearer {key}", "x-op": op, "User-Agent": "nw-import/1", "Content-Type": "application/octet-stream"}
     if js is not None:
         data = json.dumps(js).encode()
         h["Content-Type"] = "application/json"
     h.update(headers or {})
-    r = urllib.request.Request(site + "/api/import/mods", data=data, headers=h, method="POST")
+    url = site + "/api/import/mods" + ("?" + urllib.parse.urlencode(query) if query else "")
+    r = urllib.request.Request(url, data=data, headers=h, method="POST")
     for attempt in range(4):
         try:
             with urllib.request.urlopen(r, timeout=60) as resp:
@@ -41,7 +42,7 @@ def req(site, key, op, data=b"", headers=None, js=None):
             body = e.read().decode("utf-8", "ignore")
             if e.code in (429, 500, 502, 503, 504) and attempt < 3:
                 time.sleep(2 * (attempt + 1)); continue
-            raise SystemExit(f"Сайт ответил {e.code}: {body[:200]}")
+            raise SystemExit(f"Сайт ответил {e.code} на операцию «{op}»: {body[:200]}")
         except urllib.error.URLError as e:
             if attempt < 3:
                 time.sleep(2 * (attempt + 1)); continue
@@ -100,7 +101,7 @@ def upload_file(site, key, path, name):
     fid = ""
     with open(path, "rb") as f:
         for i in range(total):
-            r = req(site, key, "chunk", f.read(CHUNK), {"x-idx": str(i), "x-total": str(total), "x-size": str(size), "x-id": fid, "x-name": urllib.parse.quote(name)})
+            r = req(site, key, "chunk", f.read(CHUNK), query={"idx": i, "total": total, "size": size, "id": fid or "0", "name": name})
             fid = r["id"]
     return r["path"]
 

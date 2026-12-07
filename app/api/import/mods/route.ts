@@ -34,11 +34,13 @@ export async function POST(req: NextRequest) {
 
   if (op === 'chunk') {
     const h = req.headers
-    const idx = Number(h.get('x-idx'))
-    const total = Number(h.get('x-total'))
-    const size = Number(h.get('x-size'))
-    let id = (h.get('x-id') || '').toLowerCase()
-    const name = decodeURIComponent(h.get('x-name') || 'mod.zip').replace(/[^\w.\- ()]/g, '_').slice(0, 80) || 'mod.zip'
+    const q = new URL(req.url).searchParams
+    const g = (k: string) => q.get(k) ?? h.get('x-' + k)
+    const idx = Number(g('idx'))
+    const total = Number(g('total'))
+    const size = Number(g('size'))
+    let id = (g('id') || '').toLowerCase()
+    const name = decodeURIComponent(g('name') || 'mod.zip').replace(/[^\w.\- ()]/g, '_').slice(0, 80) || 'mod.zip'
     if (!Number.isInteger(idx) || !Number.isInteger(total) || idx < 0 || total < 1 || idx >= total) return NextResponse.json({ error: 'Неверные параметры.' }, { status: 400 })
     if (!(size > 0) || size > MOD_FILE_MAX) return NextResponse.json({ error: 'Файл больше 25 МБ.' }, { status: 413 })
     if (idx === 0) id = randomBytes(7).toString('hex')
