@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
-import { MOD_FILE_MAX, addLog, cmd, dbOn, delModFile, getMod, putModChunk, saveMod, saveModFile, savePostImage, type Mod } from '@/lib/server/db'
+import { MOD_FILE_MAX, addLog, cmd, dbOn, delMod, delModFile, getMod, putModChunk, saveMod, saveModFile, savePostImage, type Mod } from '@/lib/server/db'
 import { MOD_CATS } from '@/lib/mods'
 import { detectImage } from '@/lib/server/validate'
 
@@ -88,6 +88,22 @@ export async function POST(req: NextRequest) {
       if (f && old.link !== link) await delModFile(f[1]).catch(() => {})
     }
     return NextResponse.json({ ok: true, id: m.id, updated: !!old })
+  }
+
+  if (op === 'remove') {
+    // удалить ранее импортированные моды (освободить место в базе)
+    const b = await req.json().catch(() => ({}))
+    const keys: string[] = (Array.isArray(b.keys) ? b.keys : []).map(String).filter((k: string) => /^[\w.-]{1,60}$/.test(k)).slice(0, 400)
+    let n = 0
+    for (const k of keys) {
+      const id = (await cmd(['GET', `modimp:${k}`])) as string | null
+      if (!id) continue
+      await delMod(id)
+      await cmd(['DEL', `modimp:${k}`])
+      n++
+    }
+    await addLog('admin', `Импорт модов: удалено ${n} шт.`)
+    return NextResponse.json({ ok: true, removed: n })
   }
 
   if (op === 'done') {

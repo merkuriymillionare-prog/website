@@ -119,6 +119,7 @@ def main():
     ap.add_argument("--to", dest="end", type=int, default=10**6)
     ap.add_argument("--hidden", action="store_true", help="не показывать на сайте (потом включишь в админке)")
     ap.add_argument("--force", action="store_true", help="загрузить заново даже готовые")
+    ap.add_argument("--remove", action="store_true", help="УДАЛИТЬ с сайта ранее загруженные моды из диапазона --from/--to (освободить место)")
     ap.add_argument("--dry", action="store_true", help="только показать, что будет загружено")
     a = ap.parse_args()
     site = a.site.rstrip("/")
@@ -130,6 +131,17 @@ def main():
     if not nums:
         sys.exit("Не нашёл папки с номерами в " + root)
     state_path = os.path.join(root, "import_state.json")
+    if a.remove:
+        keys = [f"{a.cat}-{n}" for n in nums]
+        st = json.load(open(state_path, encoding="utf-8")) if os.path.exists(state_path) else {}
+        removed = 0
+        for i in range(0, len(keys), 20):
+            removed += req(site, a.key, "remove", js={"keys": keys[i:i + 20]})["removed"]
+        for k in keys:
+            st.pop(k, None)
+        json.dump(st, open(state_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        print(f"Удалено с сайта: {removed}")
+        return
     state = json.load(open(state_path, encoding="utf-8")) if os.path.exists(state_path) else {}
     plan, total_bytes = [], 0
     for n in nums:
