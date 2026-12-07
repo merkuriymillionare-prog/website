@@ -95,6 +95,50 @@ def image_bytes(path):
     return raw
 
 
+YD = "https://cloud-api.yandex.net/v1/disk"
+
+
+def yd(token, method, url, data=None, ok=(200, 201, 202, 204, 409)):
+    r = urllib.request.Request(url, data=data, method=method, headers={"Authorization": "OAuth " + token})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(r, timeout=300) as resp:
+                b = resp.read()
+                return resp.status, (json.loads(b) if b[:1] == b"{" else {})
+        except urllib.error.HTTPError as e:
+            if e.code in ok:
+                return e.code, {}
+            if e.code in (429, 500, 502, 503) and attempt < 3:
+                time.sleep(3 * (attempt + 1)); continue
+            raise SystemExit(f"Яндекс Диск ответил {e.code}: {e.read().decode('utf-8','ignore')[:200]}")
+        except urllib.error.URLError as e:
+            if attempt < 3:
+                time.sleep(3 * (attempt + 1)); continue
+            raise SystemExit(f"Нет связи с Яндекс Диском: {e}")
+
+
+def upload_yandex(token, folder, path, name):
+    """Загружает файл на Яндекс Диск, открывает публичную ссылку и возвращает её."""
+    q = lambda p: urllib.parse.quote(p, safe="")
+    parts, cur = folder.strip("/").split("/"), "disk:"
+    for part in parts:
+        cur += "/" + part
+        yd(token, "PUT", f"{YD}/resources?path={q(cur)}")
+    remote = f"{cur}/{name}"
+    _, j = yd(token, "GET", f"{YD}/resources/upload?path={q(remote)}&overwrite=true")
+    href = j.get("href")
+    if not href:
+        raise SystemExit("Яндекс Диск не выдал адрес загрузки (проверь токен и права).")
+    with open(path, "rb") as f:
+        r = urllib.request.Request(href, data=f.read(), method="PUT")
+        urllib.request.urlopen(r, timeout=600).read()
+    yd(token, "PUT", f"{YD}/resources/publish?path={q(remote)}")
+    _, j = yd(token, "GET", f"{YD}/resources?path={q(remote)}&fields=public_url")
+    if not j.get("public_url"):
+        raise SystemExit("Не удалось получить публичную ссылку.")
+    return j["public_url"]
+
+
 def upload_file(site, key, path, name):
     size = os.path.getsize(path)
     total = max(1, (size + CHUNK - 1) // CHUNK)
@@ -119,6 +163,8 @@ def main():
     ap.add_argument("--to", dest="end", type=int, default=10**6)
     ap.add_argument("--hidden", action="store_true", help="не показывать на сайте (потом включишь в админке)")
     ap.add_argument("--force", action="store_true", help="загрузить заново даже готовые")
+    ap.add_argument("--yadisk", default=os.environ.get("YADISK_TOKEN", ""), help="OAuth-токен Яндекс Диска: архивы пойдут туда, на сайт только картинки и ссылки")
+    ap.add_argument("--ydir", default="nelacoste-mods", help="папка на Яндекс Диске")
     ap.add_argument("--remove", action="store_true", help="УДАЛИТЬ с сайта ранее загруженные моды из диапазона --from/--to (освободить место)")
     ap.add_argument("--dry", action="store_true", help="только показать, что будет загружено")
     a = ap.parse_args()
@@ -152,18 +198,21 @@ def main():
         if not arch:
             print(f"[{n}] нет файлов модели и архива, пропускаю"); continue
         size = os.path.getsize(arch)
-        if size > 25 * 1024 * 1024:
+        if size > 25 * 1024 * 1024 and not a.yadisk:
             print(f"[{n}] архив {size/1048576:.1f} МБ больше 25 МБ, пропускаю (загрузи его на диск и вставь ссылку вручную)"); continue
         if key in state and not a.force:
             continue
         plan.append((n, key, img, arch, built, size)); total_bytes += size
     print(f"К загрузке: {len(plan)} из {len(nums)} (остальные уже готовы или пропущены). Файлы: {total_bytes/1048576:.1f} МБ.")
-    print("ВАЖНО: файлы хранятся в базе Upstash Redis (бесплатный тариф — 256 МБ на всё). Если суммарный размер большой, загружай по частям (--from/--to) или выложи архивы на облако.")
+    if a.yadisk:
+        print("Архивы пойдут на Яндекс Диск, на сайт — только картинки и ссылки (база почти не растёт).")
+    else:
+        print("ВАЖНО: файлы хранятся в базе Upstash Redis (бесплатный тариф — 256 МБ на всё). Если суммарный размер большой, загружай по частям (--from/--to) или выложи архивы на облако.")
     if a.dry:
         for n, key, img, arch, built, size in plan[:8]:
             print(f"  #{n}: картинка={os.path.basename(img) if img else '—'}, файл={'(соберу zip) ' if built else ''}{os.path.basename(arch)} {size/1024:.0f} КБ")
         return
-    if total_bytes > 120 * 1024 * 1024 and input("Больше 120 МБ. Продолжить? (y/N) ").lower() != "y":
+    if total_bytes > 120 * 1024 * 1024 and not a.yadisk and input("Больше 120 МБ. Продолжить? (y/N) ").lower() != "y":
         return
     done = 0
     for n, key, img, arch, built, size in plan:
@@ -172,7 +221,11 @@ def main():
             if img:
                 images.append(req(site, a.key, "image", image_bytes(img))["path"])
             ext = os.path.splitext(arch)[1].lower() or ".zip"
-            link = upload_file(site, a.key, arch, f"{a.name.replace(' ', '_')}_{n}{ext}")
+            fname = f"{a.name.replace(' ', '_')}_{n}{ext}"
+            if a.yadisk:
+                link = upload_yandex(a.yadisk, f"{a.ydir}/{a.cat}", arch, fname)
+            else:
+                link = upload_file(site, a.key, arch, fname)
             r = req(site, a.key, "mod", js={"key": key, "title": f"{a.name} #{n}", "cat": a.cat, "author": a.author, "desc": a.desc.format(name=a.name, n=n), "images": images, "link": link, "shown": not a.hidden})
             state[key] = r["id"]
             json.dump(state, open(state_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
